@@ -11,6 +11,8 @@ const SN = ['\u2666\uFE0E','\u2663\uFE0E','\u2665\uFE0E','\u2660\uFE0E'];
 const rk = c => c >> 2, su = c => c & 3, cn = c => RN[rk(c)] + SN[su(c)];
 const tv = c => ((rk(c) + 12) % 13) * 4 + su(c);           // Taiti value: 3 of diamonds low, 2 of spades high
 const byTv = (a, b) => tv(a) - tv(b);
+const val = (c, rev) => rev ? (12 - (tv(c) >> 2)) * 4 + su(c) : tv(c);   // in a revolution 2 is low and 3 is high, suits stay as they are
+const ord = g => g.rev ? { ...g.o, rev: true } : g.o;       // the options combo() and plays() need to rank cards right now
 const rnd = n => { const a = new Uint32Array(1), lim = 4294967296 - 4294967296 % n; do root.crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n; };
 const pick = a => a[rnd(a.length)], chance = p => rnd(10000) < p * 10000;
 const deck = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -23,8 +25,8 @@ const drop = (g, s, cards) => { g.hands[s] = g.hands[s].filter(c => !cards.inclu
 /* ---------- Taiti combinations ---------- */
 const KN = ['', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
 function combo(cards, o = {}) {
-  const n = cards.length, s = cards.slice().sort((a, b) => tv(b) - tv(a)), R = s.map(c => tv(c) >> 2);
-  if (n >= 1 && n <= 3) return R.every(r => r === R[0]) ? { n, k: 0, v: [tv(s[0])], name: ['', 'Single', 'Pair', 'Triple'][n] } : null;
+  const V = c => val(c, o.rev), n = cards.length, s = cards.slice().sort((a, b) => V(b) - V(a)), R = s.map(c => V(c) >> 2);
+  if (n >= 1 && n <= 3) return R.every(r => r === R[0]) ? { n, k: 0, v: [V(s[0])], name: ['', 'Single', 'Pair', 'Triple'][n] } : null;
   if (n !== 5) return null;
   const flush = s.every(c => su(c) === su(s[0]));
   const p = cards.map(rk).sort((a, b) => a - b);
@@ -41,8 +43,8 @@ function combo(cards, o = {}) {
 }
 const beats = (a, b) => a.n === b.n && (a.k !== b.k ? a.k > b.k : cmp(a.v, b.v) > 0);
 
-function plays(hand, o) {                                   // a useful set of playable combinations, weakest first
-  const h = hand.slice().sort(byTv), by = {}, out = h.map(c => [c]);
+function plays(hand, o = {}) {                              // a useful set of playable combinations, weakest first
+  const V = c => val(c, o.rev), h = hand.slice().sort((a, b) => V(a) - V(b)), by = {}, out = h.map(c => [c]);
   h.forEach(c => (by[rk(c)] = by[rk(c)] || []).push(c));
   const G = Object.values(by), pairs = [], trips = [];
   G.forEach(x => { for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) { pairs.push([x[i], x[j]]); for (let k = j + 1; k < x.length; k++) trips.push([x[i], x[j], x[k]]); } });
@@ -50,7 +52,7 @@ function plays(hand, o) {                                   // a useful set of p
   for (let st = -1; st <= 8; st++) {
     const rs = st < 0 ? [12, 0, 1, 2, 3] : [0, 1, 2, 3, 4].map(i => st + i);
     if (!rs.every(r => by[r])) continue;
-    const topR = rs.slice().sort((a, b) => (b + 12) % 13 - (a + 12) % 13)[0];
+    const topR = rs.slice().sort((a, b) => V(b * 4) - V(a * 4))[0];
     by[topR].forEach(t => five.push(rs.map(r => r === topR ? t : by[r][0])));
     for (let s = 0; s < 4; s++) { const f = rs.map(r => by[r].find(c => su(c) === s)); if (f.every(c => c !== undefined)) five.push(f); }
   }
@@ -60,6 +62,7 @@ function plays(hand, o) {                                   // a useful set of p
   return [...out, ...pairs, ...trips, ...five].map(c => ({ c, m: combo(c, o) })).filter(x => x.m).sort((a, b) => a.m.n - b.m.n || a.m.k - b.m.k || cmp(a.m.v, b.m.v));
 }
 
+const PILE = 4;
 function climb(asshole) {
   const live = (g, s) => !g.out.includes(s);
   const after = (g, s, ok) => { for (let i = 1; i <= g.n; i++) { const t = (s + i) % g.n; if (ok(t)) return t; } return -1; };
@@ -70,7 +73,7 @@ function climb(asshole) {
       const f = rnd(n); d.forEach((c, i) => { if (asshole || i < 13 * Math.min(n, 4) && n === 4 || i < 51 && n === 3) hands[(f + i) % n].push(c); });
       if (!asshole && n === 3) hands[Math.max(0, hands.findIndex(h => h.includes(4)))].push(d[51]);
     }
-    const g = { n, o, hands, phase: 'play', cur: null, last: null, passed: fill(n, false), out: [], played: fill(n, false), log: [], priv: fill(n, null), titles: null };
+    const g = { n, o, hands, phase: 'play', cur: null, last: null, passed: fill(n, false), out: [], played: fill(n, false), log: [], priv: fill(n, null), titles: null, pile: [], rev: false };
     const low = hands.flat().sort(byTv)[0];
     g.need = low; g.turn = hands.findIndex(h => h.includes(low));
     if (asshole && prev && prev.order && prev.order.length === n) {
@@ -93,10 +96,10 @@ function climb(asshole) {
     if (g.phase === 'swap') { const w = g.swap.find(x => x.hi === s); return a.t !== 'give' || !own(g.hands[s], a.cards) || a.cards.length !== w.k ? `Choose ${w.k} card${w.k > 1 ? 's' : ''} to give.` : null; }
     if (a.t === 'pass') return g.cur ? null : 'You lead, so you must play something.';
     if (a.t !== 'play' || !own(g.hands[s], a.cards)) return 'Choose cards from your hand.';
-    const m = combo(a.cards, g.o);
+    const m = combo(a.cards, ord(g));
     if (!m) return 'That is not a valid combination.';
     if (g.need !== null && !a.cards.includes(g.need)) return `The first play must include the ${cn(g.need)}.`;
-    if (g.cur) { const b = combo(g.cur.cards, g.o); if (m.n !== b.n) return `You need ${b.n} card${b.n > 1 ? 's' : ''} to follow.`; if (!beats(m, b)) return 'That does not beat the table.'; }
+    if (g.cur) { const b = combo(g.cur.cards, ord(g)); if (m.n !== b.n) return `You need ${b.n} card${b.n > 1 ? 's' : ''} to follow.`; if (!beats(m, b)) return 'That does not beat the table.'; }
     return null;
   }
   function advance(g, s) {
@@ -105,6 +108,7 @@ function climb(asshole) {
     if (t >= 0) { g.turn = t; return; }
     const w = g.cur.seat; g.last = g.cur; g.cur = null; g.passed = fill(g.n, false);
     g.turn = live(g, w) ? w : after(g, w, x => live(g, x));
+    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
     say(g, `Everyone passed. {${g.turn}} leads.`);
   }
   function act(g, s, a) {
@@ -115,7 +119,8 @@ function climb(asshole) {
       return;
     }
     if (a.t === 'pass') { g.passed[s] = true; say(g, `{${s}} passed.`); return advance(g, s); }
-    const cards = a.cards.slice().sort(byTv), m = combo(cards, g.o);
+    const cards = a.cards.slice().sort(byTv), m = combo(cards, ord(g));
+    g.pile = g.cur ? [...(g.pile || []), { seat: g.cur.seat, cards: g.cur.cards }].slice(-PILE) : [];   // earlier plays that show under the latest one
     drop(g, s, cards); g.cur = { seat: s, cards, name: m.name }; g.last = null; g.need = null; g.played[s] = true; g.priv = fill(g.n, null);
     if (g.o.comeback) g.passed = fill(g.n, false);
     say(g, `{${s}} played ${m.n === 1 ? 'the ' + cn(cards[0]) : m.n < 4 ? `a ${m.name.toLowerCase()} of ${RW[rk(cards[0])]}` : `a ${m.name.toLowerCase()}`}.`);
@@ -139,11 +144,11 @@ function climb(asshole) {
   function bot(g, s) {
     const h = g.hands[s];
     if (g.phase === 'swap') { const k = g.swap.find(x => x.hi === s).k; return { t: 'give', cards: h.slice().sort((a, b) => h.filter(c => rk(c) === rk(a)).length - h.filter(c => rk(c) === rk(b)).length || tv(a) - tv(b)).sort((a, b) => (tv(a) > 40) - (tv(b) > 40)).slice(0, k) }; }
-    const P = plays(h, g.o).filter(x => !check(g, s, { t: 'play', cards: x.c }));
+    const P = plays(h, ord(g)).filter(x => !check(g, s, { t: 'play', cards: x.c }));
     const danger = Math.min(...g.counts.filter((c, i) => i !== s && c > 0)) <= 3;
     const cost = x => {                                      // breaking up groups and burning twos and aces both cost
       let c = 0; const used = new Set(x.c);
-      x.c.forEach(k => { const same = h.filter(q => rk(q) === rk(k)); if (same.some(q => !used.has(q))) c += 6; const v = tv(k) >> 2; c += v === 12 ? 22 : v === 11 ? 9 : v; });
+      x.c.forEach(k => { const same = h.filter(q => rk(q) === rk(k)); if (same.some(q => !used.has(q))) c += 6; const v = val(k, g.rev) >> 2; c += v === 12 ? 22 : v === 11 ? 9 : v; });
       return c / x.c.length;
     };
     if (!P.length) return { t: 'pass' };
@@ -471,6 +476,6 @@ function mask(g, s) {
   v.priv = g.priv && s >= 0 ? g.priv[s] || null : null;
   return v;
 }
-const E = { GAMES, mask, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
+const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
 if (typeof module !== 'undefined') module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);

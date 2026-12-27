@@ -13,7 +13,7 @@ const w = s => E.worth(C(s)); assert.equal(w('Ad As').mult, 3); assert.equal(w('
 // Full bot games
 const stat = {};
 for (const [id, G] of Object.entries(E.GAMES)) for (let n = G.min; n <= G.max; n++) for (let r = 0, prev = null; r < 150; r++) {
-  const o = { flushSuit: r % 2, comeback: r % 3 === 0, wash: r % 2, broken: r % 3 > 0, ntLead: r % 2, rotate: r % 2, near: r % 2 };
+  const o = { flushSuit: r % 2, comeback: r % 3 === 0, wash: r % 2, broken: r % 3 > 0, ntLead: r % 2, rotate: r % 2, near: r % 2, revolution: r % 4 > 0 };
   const g = G.start(n, o, prev); let steps = 0, size = 0; const st = stat[id + n] = stat[id + n] || { steps: 0, max: 0, bytes: 0, zero: 0, tags: {} };
   while (!g.over) {
     assert(++steps < 4000, id + ' stuck'); const p = G.pending(g); assert(p.length, id + ' nobody to act');
@@ -34,4 +34,11 @@ for (const G of Object.values(E.GAMES)) { const g = G.start(4, {}, null); for (l
 { const G = E.GAMES.cheat, g = G.start(3, { near: true }, null), t = i => g.turn, c = () => [g.hands[g.turn][0]]; assert.equal(G.allowed(g).length, 13); G.act(g, g.turn, { t: 'play', rank: 1, cards: c() });
   const b = g.claim.seat; [0, 1, 2].filter(i => i !== b).forEach(i => G.act(g, i, { t: 'ok' })); assert.equal(g.turn, (b + 1) % 3);
   for (let r = 0; r < 13; r++) assert.equal(!G.check(g, g.turn, { t: 'play', rank: r, cards: c() }), r <= 2, 'rank ' + r); assert(G.check(g, g.turn, { t: 'play', cards: c() })); g.rank = 12; assert.deepEqual(G.allowed(g), [11, 12, 0]); }
+// Revolution: ranks turn over, suits do not
+{ const R = { rev: true }; assert(beat('3d', '2s', R)); assert(beat('3s', '3d', R)); assert(beat('4d 4s', '5c 5h', R)); assert(!beat('2s', 'Ad', R)); assert(beat('3d 4c 5c 6c 7c', 'Ad 2c 3c 4c 5s', R)); assert(beat('3d 3c 3h 9d 9c', '2d 2c 2h 4d 4c', R)); assert(beat('Ad Ac Ah As 9d', '3d 3c 3h 4d 4c', R)); }
+// It starts when the Asshole wins a hand, from the second round, once a round, and only if the house rule is on
+{ const G = E.GAMES.asshole, play = (prev, on, w) => { const g = G.start(4, { revolution: on }, prev); if (prev) { [...G.pending(g)].forEach(s => G.act(g, s, G.bot(E.mask(g, s), s))); g.need = null; } g.turn = w;
+    const win = c => { G.act(g, w, { t: 'play', cards: [c] }); assert.equal(g.rev, was); for (let i = 0; i < 3; i++) G.act(g, g.turn, { t: 'pass' }); }; let was = false; if (!prev) g.need = null; win(g.hands[w][0]); was = g.rev; const first = g.rev; assert.equal(g.turn, w); win(g.hands[w][0]); assert.equal(g.rev, first); return g; };
+  const prev = { order: [2, 0, 3, 1] }; assert(play(prev, true, 1).rev); assert(!play(prev, true, 2).rev); assert(!play(prev, true, 3).rev); assert(!play(prev, false, 1).rev); assert(!play(null, true, 1).rev);
+  const g = play(prev, true, 1); g.hands[1] = C('3d 2s'); g.hands[2] = C('Kd 5c'); G.act(g, 1, { t: 'play', cards: C('2s') }); assert(!G.check(g, 2, { t: 'play', cards: C('Kd') })); G.act(g, 2, { t: 'play', cards: C('Kd') }); assert.deepEqual(g.pile, [{ seat: 1, cards: C('2s') }]); assert(!G.start(4, { revolution: true }, prev).rev); }
 console.log('ok');

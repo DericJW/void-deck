@@ -169,7 +169,9 @@ button:hover>.peek .c{translate:0 -5px}
 .edgeT .bub{left:84px;top:4px;transform:none}.edgeL .bub{left:4px;transform:none}.edgeR .bub{left:auto;right:4px;transform:none}
 .mid{position:absolute;left:50%;top:51%;transform:translate(-50%,-50%);width:min(58%,340px);text-align:center;color:var(--ink);font-weight:600;font-size:15px;line-height:1.3;display:grid;gap:8px;justify-items:center;z-index:1}
 .mid h2{font-size:25px}.mid>span{background:#fffdf6e8;border-radius:10px;padding:3px 10px;max-width:max(80%,176px)}
-.set{display:flex;justify-content:center;filter:drop-shadow(0 4px 3px #0003)}.set .c+.c{margin-left:-17px}.set.old{opacity:.4}.set .c:nth-child(odd){rotate:-1.500deg}.set .c:nth-child(even){rotate:1.500deg}
+.set{display:flex;justify-content:center;filter:drop-shadow(0 4px 3px #0003)}.set .c+.c{margin-left:-17px}.pile{display:grid;justify-items:center}.pile.old{opacity:.4}.set.under{height:25px;filter:none}.under .c{box-shadow:0 -1px 3px #0005,inset 0 0 0 1px #0001}.under .c::after{content:"";position:absolute;inset:0;background:#3a2a1a1f}.under .c s span{display:inline;margin-left:2px}.under .c u,.under .c svg{display:none}
+@media(max-width:619px){.mid:has(.wide){top:57%}}
+@media(max-width:619px) and (max-height:760px){.mid:has(.pile){top:56%}.mid:has(.wide){top:60%}.pile .under:nth-last-child(n+4),.wide .under:nth-last-child(n+4){display:none}.wide .c{width:44px;height:62px}.wide .set .c+.c{margin-left:-14px}.wide .c svg{width:30px;height:33px}.wide .c u{font-size:25px}.wide .set.under{height:23px}.mid:has(.wide:not(.old))>span+span{display:none}}.set .c:nth-child(odd){rotate:-1.500deg}.set .c:nth-child(even){rotate:1.500deg}
 .pop{animation:fly .28s cubic-bezier(.2,.8,.3,1.1)}@keyframes fly{from{transform:translate(var(--fx,0),var(--fy,60px)) rotate(14deg) scale(.7);opacity:.2}}
 .tk{position:absolute;transform:translate(-50%,-50%);z-index:1}.tk.won .c{box-shadow:0 0 0 4px var(--sun)}.tk.old{opacity:.5}.tk.old.won{opacity:1}
 .c{display:inline-block;position:relative;width:54px;height:76px;border-radius:8px;background:linear-gradient(160deg,#fff,#f6f2e8);color:var(--ink);box-shadow:0 1px 3px #0006,inset 0 0 0 1px #0001;font-weight:800;flex:none;text-align:left;overflow:hidden}
@@ -306,6 +308,8 @@ const SN = ['\u2666\uFE0E','\u2663\uFE0E','\u2665\uFE0E','\u2660\uFE0E'];
 const rk = c => c >> 2, su = c => c & 3, cn = c => RN[rk(c)] + SN[su(c)];
 const tv = c => ((rk(c) + 12) % 13) * 4 + su(c);           // Taiti value: 3 of diamonds low, 2 of spades high
 const byTv = (a, b) => tv(a) - tv(b);
+const val = (c, rev) => rev ? (12 - (tv(c) >> 2)) * 4 + su(c) : tv(c);   // in a revolution 2 is low and 3 is high, suits stay as they are
+const ord = g => g.rev ? { ...g.o, rev: true } : g.o;       // the options combo() and plays() need to rank cards right now
 const rnd = n => { const a = new Uint32Array(1), lim = 4294967296 - 4294967296 % n; do root.crypto.getRandomValues(a); while (a[0] >= lim); return a[0] % n; };
 const pick = a => a[rnd(a.length)], chance = p => rnd(10000) < p * 10000;
 const deck = () => { const d = [...Array(52).keys()]; for (let i = 51; i > 0; i--) { const j = rnd(i + 1); [d[i], d[j]] = [d[j], d[i]]; } return d; };
@@ -318,8 +322,8 @@ const drop = (g, s, cards) => { g.hands[s] = g.hands[s].filter(c => !cards.inclu
 /* ---------- Taiti combinations ---------- */
 const KN = ['', 'Straight', 'Flush', 'Full house', 'Four of a kind', 'Straight flush'];
 function combo(cards, o = {}) {
-  const n = cards.length, s = cards.slice().sort((a, b) => tv(b) - tv(a)), R = s.map(c => tv(c) >> 2);
-  if (n >= 1 && n <= 3) return R.every(r => r === R[0]) ? { n, k: 0, v: [tv(s[0])], name: ['', 'Single', 'Pair', 'Triple'][n] } : null;
+  const V = c => val(c, o.rev), n = cards.length, s = cards.slice().sort((a, b) => V(b) - V(a)), R = s.map(c => V(c) >> 2);
+  if (n >= 1 && n <= 3) return R.every(r => r === R[0]) ? { n, k: 0, v: [V(s[0])], name: ['', 'Single', 'Pair', 'Triple'][n] } : null;
   if (n !== 5) return null;
   const flush = s.every(c => su(c) === su(s[0]));
   const p = cards.map(rk).sort((a, b) => a - b);
@@ -336,8 +340,8 @@ function combo(cards, o = {}) {
 }
 const beats = (a, b) => a.n === b.n && (a.k !== b.k ? a.k > b.k : cmp(a.v, b.v) > 0);
 
-function plays(hand, o) {                                   // a useful set of playable combinations, weakest first
-  const h = hand.slice().sort(byTv), by = {}, out = h.map(c => [c]);
+function plays(hand, o = {}) {                              // a useful set of playable combinations, weakest first
+  const V = c => val(c, o.rev), h = hand.slice().sort((a, b) => V(a) - V(b)), by = {}, out = h.map(c => [c]);
   h.forEach(c => (by[rk(c)] = by[rk(c)] || []).push(c));
   const G = Object.values(by), pairs = [], trips = [];
   G.forEach(x => { for (let i = 0; i < x.length; i++) for (let j = i + 1; j < x.length; j++) { pairs.push([x[i], x[j]]); for (let k = j + 1; k < x.length; k++) trips.push([x[i], x[j], x[k]]); } });
@@ -345,7 +349,7 @@ function plays(hand, o) {                                   // a useful set of p
   for (let st = -1; st <= 8; st++) {
     const rs = st < 0 ? [12, 0, 1, 2, 3] : [0, 1, 2, 3, 4].map(i => st + i);
     if (!rs.every(r => by[r])) continue;
-    const topR = rs.slice().sort((a, b) => (b + 12) % 13 - (a + 12) % 13)[0];
+    const topR = rs.slice().sort((a, b) => V(b * 4) - V(a * 4))[0];
     by[topR].forEach(t => five.push(rs.map(r => r === topR ? t : by[r][0])));
     for (let s = 0; s < 4; s++) { const f = rs.map(r => by[r].find(c => su(c) === s)); if (f.every(c => c !== undefined)) five.push(f); }
   }
@@ -355,6 +359,7 @@ function plays(hand, o) {                                   // a useful set of p
   return [...out, ...pairs, ...trips, ...five].map(c => ({ c, m: combo(c, o) })).filter(x => x.m).sort((a, b) => a.m.n - b.m.n || a.m.k - b.m.k || cmp(a.m.v, b.m.v));
 }
 
+const PILE = 4;
 function climb(asshole) {
   const live = (g, s) => !g.out.includes(s);
   const after = (g, s, ok) => { for (let i = 1; i <= g.n; i++) { const t = (s + i) % g.n; if (ok(t)) return t; } return -1; };
@@ -365,7 +370,7 @@ function climb(asshole) {
       const f = rnd(n); d.forEach((c, i) => { if (asshole || i < 13 * Math.min(n, 4) && n === 4 || i < 51 && n === 3) hands[(f + i) % n].push(c); });
       if (!asshole && n === 3) hands[Math.max(0, hands.findIndex(h => h.includes(4)))].push(d[51]);
     }
-    const g = { n, o, hands, phase: 'play', cur: null, last: null, passed: fill(n, false), out: [], played: fill(n, false), log: [], priv: fill(n, null), titles: null };
+    const g = { n, o, hands, phase: 'play', cur: null, last: null, passed: fill(n, false), out: [], played: fill(n, false), log: [], priv: fill(n, null), titles: null, pile: [], rev: false };
     const low = hands.flat().sort(byTv)[0];
     g.need = low; g.turn = hands.findIndex(h => h.includes(low));
     if (asshole && prev && prev.order && prev.order.length === n) {
@@ -388,10 +393,10 @@ function climb(asshole) {
     if (g.phase === 'swap') { const w = g.swap.find(x => x.hi === s); return a.t !== 'give' || !own(g.hands[s], a.cards) || a.cards.length !== w.k ? `Choose ${w.k} card${w.k > 1 ? 's' : ''} to give.` : null; }
     if (a.t === 'pass') return g.cur ? null : 'You lead, so you must play something.';
     if (a.t !== 'play' || !own(g.hands[s], a.cards)) return 'Choose cards from your hand.';
-    const m = combo(a.cards, g.o);
+    const m = combo(a.cards, ord(g));
     if (!m) return 'That is not a valid combination.';
     if (g.need !== null && !a.cards.includes(g.need)) return `The first play must include the ${cn(g.need)}.`;
-    if (g.cur) { const b = combo(g.cur.cards, g.o); if (m.n !== b.n) return `You need ${b.n} card${b.n > 1 ? 's' : ''} to follow.`; if (!beats(m, b)) return 'That does not beat the table.'; }
+    if (g.cur) { const b = combo(g.cur.cards, ord(g)); if (m.n !== b.n) return `You need ${b.n} card${b.n > 1 ? 's' : ''} to follow.`; if (!beats(m, b)) return 'That does not beat the table.'; }
     return null;
   }
   function advance(g, s) {
@@ -400,6 +405,7 @@ function climb(asshole) {
     if (t >= 0) { g.turn = t; return; }
     const w = g.cur.seat; g.last = g.cur; g.cur = null; g.passed = fill(g.n, false);
     g.turn = live(g, w) ? w : after(g, w, x => live(g, x));
+    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
     say(g, `Everyone passed. {${g.turn}} leads.`);
   }
   function act(g, s, a) {
@@ -410,7 +416,8 @@ function climb(asshole) {
       return;
     }
     if (a.t === 'pass') { g.passed[s] = true; say(g, `{${s}} passed.`); return advance(g, s); }
-    const cards = a.cards.slice().sort(byTv), m = combo(cards, g.o);
+    const cards = a.cards.slice().sort(byTv), m = combo(cards, ord(g));
+    g.pile = g.cur ? [...(g.pile || []), { seat: g.cur.seat, cards: g.cur.cards }].slice(-PILE) : [];   // earlier plays that show under the latest one
     drop(g, s, cards); g.cur = { seat: s, cards, name: m.name }; g.last = null; g.need = null; g.played[s] = true; g.priv = fill(g.n, null);
     if (g.o.comeback) g.passed = fill(g.n, false);
     say(g, `{${s}} played ${m.n === 1 ? 'the ' + cn(cards[0]) : m.n < 4 ? `a ${m.name.toLowerCase()} of ${RW[rk(cards[0])]}` : `a ${m.name.toLowerCase()}`}.`);
@@ -434,11 +441,11 @@ function climb(asshole) {
   function bot(g, s) {
     const h = g.hands[s];
     if (g.phase === 'swap') { const k = g.swap.find(x => x.hi === s).k; return { t: 'give', cards: h.slice().sort((a, b) => h.filter(c => rk(c) === rk(a)).length - h.filter(c => rk(c) === rk(b)).length || tv(a) - tv(b)).sort((a, b) => (tv(a) > 40) - (tv(b) > 40)).slice(0, k) }; }
-    const P = plays(h, g.o).filter(x => !check(g, s, { t: 'play', cards: x.c }));
+    const P = plays(h, ord(g)).filter(x => !check(g, s, { t: 'play', cards: x.c }));
     const danger = Math.min(...g.counts.filter((c, i) => i !== s && c > 0)) <= 3;
     const cost = x => {                                      // breaking up groups and burning twos and aces both cost
       let c = 0; const used = new Set(x.c);
-      x.c.forEach(k => { const same = h.filter(q => rk(q) === rk(k)); if (same.some(q => !used.has(q))) c += 6; const v = tv(k) >> 2; c += v === 12 ? 22 : v === 11 ? 9 : v; });
+      x.c.forEach(k => { const same = h.filter(q => rk(q) === rk(k)); if (same.some(q => !used.has(q))) c += 6; const v = val(k, g.rev) >> 2; c += v === 12 ? 22 : v === 11 ? 9 : v; });
       return c / x.c.length;
     };
     if (!P.length) return { t: 'pass' };
@@ -766,7 +773,7 @@ function mask(g, s) {
   v.priv = g.priv && s >= 0 ? g.priv[s] || null : null;
   return v;
 }
-const E = { GAMES, mask, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
+const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
 if (typeof module !== 'undefined') module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -875,7 +882,7 @@ root.Art = { WHO, avatar, bust, defs, fix };
    is readable by everyone in the room. Friends send their moves the same way: presence.a = [number, action]. */
 {
 const { avatar, bust, defs, WHO, fix } = window.Art;
-const { GAMES, mask, combo, plays, worth, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, pick } = window.Engine;
+const { GAMES, mask, ord, val, combo, plays, worth, bidName, cn, rk, su, RN, RW, SN, STR, S2C, BETS, pick } = window.Engine;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
 const mem = {};                                               // stands in when the browser gives no storage
@@ -889,14 +896,14 @@ const sget = k => tab && store.get(k, tab), sset = (k, v) => tab && store.set(k,
 
 const OPTS = {
   taiti: [['flushSuit', 'Compare flushes by suit first', false], ['comeback', 'Can play again after passing', false]],
-  asshole: [['flushSuit', 'Compare flushes by suit first', false], ['comeback', 'Can play again after passing', false]],
+  asshole: [['revolution', 'Revolution when the Asshole wins a hand', true], ['flushSuit', 'Compare flushes by suit first', false], ['comeback', 'Can play again after passing', false]],
   floating: [['wash', 'Wash the deal if any hand is under 4 points', true], ['broken', 'Trumps must be broken before leading them', true], ['ntLead', 'Declarer leads first in no-trump', false]],
   contract: [], cheat: [['near', 'Claim the same rank, one up or one down', true]], banluck: [['rotate', 'Banker changes every round', true]]
 };
 const TAITI = '<h3>Card order</h3><p>3 is lowest, then up to ace, and 2 is highest. Suits go diamonds, clubs, hearts, spades.</p><h3>What you can play</h3><ul><li>A single, pair or triple.</li><li>Five cards: straight, flush, full house, four of a kind with one extra card, or straight flush, in that order.</li><li>You must beat the table with the same number of cards.</li><li>A-2-3-4-5 is the top straight and 2-3-4-5-6 is next. J-Q-K-A-2 is not allowed.</li><li>If everyone else passes, the last player leads anything.</li></ul>';
 const RULES = {
   taiti: TAITI + '<h3>Scoring</h3><p>The holder of the lowest card starts and must include it. The first to clear the hand wins a point for each card the others hold. Ten or more cards count double, and a hand that never played counts triple.</p>',
-  asshole: TAITI + '<h3>Ranks</h3><ul><li>Play goes on until one player is left. First out is President and last is Asshole.</li><li>With four or more players, second is Vice-president and second-last is Vice-asshole.</li><li>Next round, the Asshole gives the two best cards to the President, who gives back any two. The vices swap one card.</li><li>The President leads. The ranks score +2, +1, 0, −1 and −2.</li></ul>',
+  asshole: TAITI + '<h3>Ranks</h3><ul><li>Play goes on until one player is left. First out is President and last is Asshole.</li><li>With four or more players, second is Vice-president and second-last is Vice-asshole.</li><li>Next round, the Asshole gives the two best cards to the President, who gives back any two. The vices swap one card.</li><li>The President leads. The ranks score +2, +1, 0, −1 and −2.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the ranks turn upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
   floating: '<h3>Bidding</h3><p>A bid of 1 means 7 tricks, and 7 means all 13. Suits rank clubs, diamonds, hearts, spades, no-trump. Three passes end the bidding.</p><h3>The secret partner</h3><p>The winning bidder calls any card. Whoever holds it is the partner, and nobody else knows until that card is played. You can call a card you hold and play alone.</p><h3>Play</h3><ul><li>The player after the declarer leads.</li><li>Follow suit if you can. The highest trump wins, or else the highest card of the suit led.</li><li>The round stops once the contract is made or broken.</li></ul><h3>Scoring</h3><p>A made contract gives the declarer and partner 1, 2, 4, 8, 16, 32 or 64 points for levels 1 to 7. If it breaks, each defender gets 1 point for one trick short, doubling for each further trick.</p>',
   contract: '<h3>Partners</h3><p>You partner the player opposite you.</p><h3>Bidding</h3><p>A bid of 1 means 7 tricks. You can double the other side’s bid, and they can redouble. Three passes end the auction. The first of the winning side to name that suit is the declarer.</p><h3>Play</h3><ul><li>The player after the declarer leads, then the dummy hand goes face up.</li><li>The declarer plays both hands.</li><li>Follow suit if you can.</li></ul><h3>Scoring</h3><p>Duplicate bridge scoring, with bonuses for game, slam and doubles. Vulnerability changes with each deal.</p>',
   cheat: '<h3>Play</h3><ul><li>Play 1 to 4 cards face down and say what rank they are. You can lie.</li><li>Your claim must be the same rank as the last one, one up or one down. After threes, you can say twos, threes or fours. Aces sit between kings and twos.</li><li>When someone picks up the pile, the next player starts with any rank.</li><li>If the house rule is switched off, claims count up instead: aces, twos, threes and so on.</li><li>Anyone can call cheat. If the claim was a lie, the liar takes the pile. If it was true, the caller takes it.</li><li>In an online game, you have 10 seconds to call.</li></ul><h3>Winning</h3><p>Clear your hand and survive the last call. Each win is 1 point.</p>',
@@ -1160,7 +1167,7 @@ function setMe(name, av) {                                    // a change to a s
 }
 const COLS = ['#f0624d', '#ffcf4a', '#2f8f8b', '#e0527a', '#3a7ca5', '#fff'];
 const POS = (i, rx, ry) => { const n = V.seats.length, a = (90 + 360 * ((i - V.me + n) % n) / n) * Math.PI / 180; return [50 + rx * Math.cos(a), 50 + ry * Math.sin(a)]; };
-const order = (h, sort) => h.slice().sort(V.game === 'cheat' ? (a, b) => (rk(a) + 1) % 13 - (rk(b) + 1) % 13 || a - b : V.game === 'floating' || V.game === 'contract' ? (a, b) => su(b) - su(a) || rk(b) - rk(a) : V.game === 'banluck' ? () => 0 : sort === 'suit' ? (a, b) => su(a) - su(b) || tv(a) - tv(b) : (a, b) => tv(a) - tv(b));
+const order = (h, sort) => h.slice().sort(V.game === 'cheat' ? (a, b) => (rk(a) + 1) % 13 - (rk(b) + 1) % 13 || a - b : V.game === 'floating' || V.game === 'contract' ? (a, b) => su(b) - su(a) || rk(b) - rk(a) : V.game === 'banluck' ? () => 0 : sort === 'suit' ? (a, b) => su(a) - su(b) || val(a, V.v.rev) - val(b, V.v.rev) : (a, b) => val(a, V.v.rev) - val(b, V.v.rev));
 function handRow(h, tag, bad) {
   const got = V.v.priv && V.v.priv.got || [], b = c => `<button id="${tag}${c}" data-do="card" data-c="${c}" aria-pressed="${S.sel.has(c)}" aria-label="${cn(c)}" class="${S.sel.has(c) ? 'on' : ''} ${bad && bad(c) ? 'no' : ''} ${got.includes(c) && V.v.phase !== 'bet' ? 'new' : ''}">${card(c)}</button>`;
   const rows = tag === 'h' && h.length > 13 ? Array.from({ length: Math.ceil(h.length / 13) }, (_, i, k = Math.ceil(h.length / Math.ceil(h.length / 13))) => h.slice(i * k, i * k + k)) : [h];
@@ -1185,7 +1192,7 @@ function status(turn) {
   if (g === 'cheat') return v.phase === 'call' ? 'Anyone calling cheat?' : v.o && v.o.near ? (mine ? 'Your turn, claim ' + (v.rank === null ? 'any rank' : GAMES.cheat.allowed(v).map(r => RW[r]).join(', ').replace(/, ([^,]*)$/, ' or $1')) : who) : mine ? `Your turn to play ${RW[v.rank]}` : `${nameOf(v.turn)} must play ${RW[v.rank]}`;
   if (g === 'banluck' && v.phase === 'bet') return mine ? 'Place your bet' : 'Waiting for bets';
   if (v.phase === 'swap') return mine ? 'Choose cards to give back' : 'Waiting for the swap';
-  return mine ? 'Your turn' : who;
+  return (mine ? 'Your turn' : who) + (v.rev ? '. Revolution, 3 is high' : '');
 }
 const from = i => { const [x, y] = POS(i, 1, 1); return `style="--fx:${Math.round((x - 50) * 130)}px;--fy:${Math.round((y - 50) * 150)}px"`; };
 function centre(turn) {
@@ -1193,7 +1200,7 @@ function centre(turn) {
   if (g === 'taiti' || g === 'asshole') {
     const x = v.cur || v.last; let h = '';
     if (v.phase === 'swap') h = '';
-    else if (x) h = `<div class="set ${v.cur ? 'POP' : 'old'}" ${from(x.seat)}>${x.cards.map(c => card(c)).join('')}</div>${v.cur ? `<span>${esc(x.name)} by ${nameOf(x.seat)}</span>` : ''}`;
+    else if (x) h = `<div class="pile ${v.cur ? '' : 'old'} ${x.cards.length > 3 ? 'wide' : ''}">${(v.pile || []).map(p => `<div class="set under" role="group" aria-label="Earlier, by ${nameOf(p.seat)}">${p.cards.map(c => card(c)).join('')}</div>`).join('')}<div class="set ${v.cur ? 'POP' : ''}" ${from(x.seat)}>${x.cards.map(c => card(c)).join('')}</div></div>${v.cur ? `<span>${esc(x.name)} by ${nameOf(x.seat)}</span>` : ''}`;
     return h + `<span>${line(last)}</span>`;
   }
   if (g === 'floating' || g === 'contract') return v.phase === 'play' ? '' : (v.high ? `<h2>${bidName(v.high.b)}</h2>` : '') + `<span>${line(last)}</span>`;
@@ -1204,7 +1211,7 @@ function centre(turn) {
   return `<span>${line(last)}</span>`;
 }
 function quick() {                                            // shortcuts to every kind of hand that can be played now
-  const v = V.v, m = {}; plays(v.hands[V.me], V.opts).forEach(x => { if (!GAMES[V.game].check(v, V.me, { t: 'play', cards: x.c })) (m[x.m.name] = m[x.m.name] || []).push(x.c); }); return m;
+  const v = V.v, m = {}; plays(v.hands[V.me], ord(v)).forEach(x => { if (!GAMES[V.game].check(v, V.me, { t: 'play', cards: x.c })) (m[x.m.name] = m[x.m.name] || []).push(x.c); }); return m;
 }
 function claimed(v) {                                          // the rank to claim: the player's pick, else the one their cards really are
   const A = GAMES.cheat.allowed(v); if (A.includes(S.cl)) return S.cl; const c = [...S.sel].map(rk).filter(r => A.includes(r)); return c.length ? c[0] : A.length === 3 ? A[1] : A[A.length - 1];
@@ -1221,7 +1228,7 @@ function controls(turn) {
   if (!my) return '';
   if (g === 'taiti' || g === 'asshole') {
     if (v.phase === 'swap') { const w = v.swap.find(x => x.hi === V.me); return btn('give', `Give ${w.k} to ${nameOf(w.lo)}`, 'grow', n !== w.k); }
-    const m = n && combo(sel, V.opts), e = n ? GAMES[g].check(v, V.me, { t: 'play', cards: sel }) : 1;
+    const m = n && combo(sel, ord(v)), e = n ? GAMES[g].check(v, V.me, { t: 'play', cards: sel }) : 1;
     const Q = quick(), K = Object.keys(Q); S.q = Q;
     return `<div class="quick">${K.length ? K.map(k => `<button id="q${k.replace(/ /g, '')}" data-do="quick" data-id="${k}" class="${m && !e && m.name === k ? 'on' : ''}">${k}</button>`).join('') : '<span>Nothing in your hand beats this</span>'}</div>` + btn('pass', 'Pass', K.length ? 'alt' : 'grow', !v.cur) + (K.length ? btn('hint', 'Hint', 'dim') : '') + (!K.length ? '' : btn('play', n ? m ? 'Play ' + m.name.toLowerCase() : 'Not a combination' : 'Choose cards', 'grow', !!e));
   }
