@@ -1,0 +1,37 @@
+const E = require('../src/engine.js'), assert = require('assert');
+const C = s => s.split(' ').map(x => { const r = E.RN.indexOf(x.slice(0, -1)), u = 'dchs'.indexOf(x.slice(-1)); assert(r >= 0 && u >= 0, x); return r * 4 + u; });
+const beat = (a, b, o) => E.beats(E.combo(C(a), o), E.combo(C(b), o));
+// Taiti
+assert(beat('2d', 'As')); assert(beat('3c', '3d')); assert(beat('4d 4s', '4c 4h')); assert(!E.combo(C('3d 4d'))); assert(!E.combo(C('Jd Qd Kc As 2s')));
+assert(beat('Ad 2c 3c 4c 5c', '2d 3d 4d 5d 6c')); assert(beat('2d 3c 4c 5c 6c', '10d Jd Qd Kc As'));
+assert(beat('3d 5d 7d 9d Jd', '10d Jc Qd Kc As')); assert(beat('3d 3c 3h 4d 4c', 'As Ks 9s 8s 2s')); assert(beat('3d 3c 3h 3s 4c', '2d 2c 2h Ad Ac')); assert(beat('3d 4d 5d 6d 7d', '2d 2c 2h 2s Ac'));
+assert(beat('3s 4s 5s 6s 8s', 'Kh Ah 9h 5h 7h', { flushSuit: 1 })); assert(!beat('3s 4s 5s 6s 8s', 'Kh Ah 9h 5h 7h', {}));
+// Contract scores (standard duplicate table)
+[[4, 3, 1, 0, 10, 420], [4, 3, 1, 1, 10, 620], [3, 4, 1, 0, 9, 400], [3, 4, 1, 1, 10, 630], [2, 0, 1, 0, 8, 90], [6, 4, 1, 1, 12, 1440], [7, 4, 1, 1, 13, 2220], [6, 2, 1, 0, 12, 980], [2, 3, 2, 0, 8, 470], [2, 1, 2, 0, 8, 180], [1, 4, 2, 0, 8, 280], [1, 4, 4, 1, 7, 760], [4, 2, 1, 0, 8, -100], [4, 2, 2, 0, 7, -500], [4, 2, 2, 1, 7, -800], [4, 2, 2, 0, 6, -800], [4, 2, 4, 1, 9, -400], [3, 4, 2, 0, 11, 750]].forEach(([l, s, d, v, t, x]) => assert.equal(E.contractScore(l, s, d, v, t), x, [l, s, d, v, t].join()));
+// Ban Luck
+const w = s => E.worth(C(s)); assert.equal(w('Ad As').mult, 3); assert.equal(w('Ad Ks').name, 'Ban Luck'); assert.equal(w('Ad 5s').pts, 16); assert.equal(w('Ad 5s 9c').pts, 15); assert.equal(w('Ad 5s 3c').pts, 18); assert.equal(w('Ad As 9c').pts, 20); assert.equal(w('7d 7s 7c').mult, 7); assert.equal(w('Ad 2s 3c 4d 5d').mult, 2); assert(w('10d 5s 7c').bust); assert.equal(w('Ad As 2c 3d').pts, 7);
+// Full bot games
+const stat = {};
+for (const [id, G] of Object.entries(E.GAMES)) for (let n = G.min; n <= G.max; n++) for (let r = 0, prev = null; r < 150; r++) {
+  const o = { flushSuit: r % 2, comeback: r % 3 === 0, wash: r % 2, broken: r % 3 > 0, ntLead: r % 2, rotate: r % 2, near: r % 2 };
+  const g = G.start(n, o, prev); let steps = 0, size = 0; const st = stat[id + n] = stat[id + n] || { steps: 0, max: 0, bytes: 0, zero: 0, tags: {} };
+  while (!g.over) {
+    assert(++steps < 4000, id + ' stuck'); const p = G.pending(g); assert(p.length, id + ' nobody to act');
+    const s = E.pick(p), v = E.mask(g, s); assert(v.sec === undefined);
+    v.hands.forEach((h, i) => { if (h && i !== s) assert(g.up && i === g.dummy || g.shown && g.shown[i], id + ' leak'); });
+    const a = G.bot(v, s), e = G.check(v, s, a); assert(!e, id + ' ' + e + JSON.stringify(a)); assert(!G.check(g, s, a));
+    G.act(g, s, a); size = Math.max(size, JSON.stringify(E.mask(g, -1)).length);
+    const all = [...g.hands.flat(), ...((g.sec && (g.sec.pile || g.sec.deck)) || [])]; assert.equal(new Set(all).size, all.length, id + ' dup');
+    if (id === 'cheat') assert.equal(all.length, 52);
+  }
+  assert.equal(g.over.delta.length, n); if (!['contract', 'floating', 'cheat'].includes(id)) assert.equal(g.over.delta.reduce((a, b) => a + b, 0), 0);
+  prev = g.next || {}; st.steps += steps / 150; st.max = Math.max(st.max, steps); st.bytes = Math.max(st.bytes, size); if (id === 'floating' || id === 'contract') { const t = g.over.title.replace(/.*(made|broken|down|wash).*/, '$1'); st.tags[t] = (st.tags[t] || 0) + 1; }
+}
+console.table(Object.fromEntries(Object.entries(stat).map(([k, v]) => [k, { avg: Math.round(v.steps), max: v.max, bytes: v.bytes, tags: JSON.stringify(v.tags) }])));
+// bad input from the network must be refused, never thrown on by accident or accepted
+for (const G of Object.values(E.GAMES)) { const g = G.start(4, {}, null); for (let s = 0; s < 4; s++) for (const a of [{}, { t: 'play' }, { t: 'play', cards: [99] }, { t: 'play', cards: 'x' }, { t: 'bid', b: 99 }, { t: 'bet', v: -5 }, { t: 'bet', v: 1e9 }, { t: 'call', card: -1 }]) assert(G.check(g, s, a), JSON.stringify(a)); }
+// Cheat: after a claim of threes, twos, threes and fours are fine; fives are not. King, ace and two join up.
+{ const G = E.GAMES.cheat, g = G.start(3, { near: true }, null), t = i => g.turn, c = () => [g.hands[g.turn][0]]; assert.equal(G.allowed(g).length, 13); G.act(g, g.turn, { t: 'play', rank: 1, cards: c() });
+  const b = g.claim.seat; [0, 1, 2].filter(i => i !== b).forEach(i => G.act(g, i, { t: 'ok' })); assert.equal(g.turn, (b + 1) % 3);
+  for (let r = 0; r < 13; r++) assert.equal(!G.check(g, g.turn, { t: 'play', rank: r, cards: c() }), r <= 2, 'rank ' + r); assert(G.check(g, g.turn, { t: 'play', cards: c() })); g.rank = 12; assert.deepEqual(G.allowed(g), [11, 12, 0]); }
+console.log('ok');
