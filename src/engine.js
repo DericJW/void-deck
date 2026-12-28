@@ -105,10 +105,13 @@ function climb(asshole) {
     const can = t => live(g, t) && !g.passed[t] && t !== g.cur.seat;
     const t = after(g, s, can);
     if (t >= 0) { g.turn = t; return; }
+    endHand(g, false);
+  }
+  function endHand(g, out) {                                // the last play stands: its player leads next, or the one after if that player is out
     const w = g.cur.seat; g.last = g.cur; g.cur = null; g.passed = fill(g.n, false);
     g.turn = live(g, w) ? w : after(g, w, x => live(g, x));
-    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
-    say(g, `Everyone passed. {${g.turn}} leads.`);
+    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `${out ? `{${w}} is out. ` : ''}Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
+    say(g, out ? `{${w}} is out! {${g.turn}} can play anything.` : `Everyone passed. {${g.turn}} leads.`);
   }
   function act(g, s, a) {
     g.priv[s] = null;
@@ -123,7 +126,7 @@ function climb(asshole) {
       if (!asshole) return endTaiti(g, s);
       const left = seats(g.n).filter(t => live(g, t));
       if (left.length === 1) { g.out.push(left[0]); return endAss(g); }
-      say(g, `{${s}} is out!`);
+      return endHand(g, true);
     }
     advance(g, s);
   }

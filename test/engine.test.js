@@ -50,4 +50,8 @@ for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [.
   [[q[0], q[n - 1], 2], ...(n > 3 ? [[q[1], q[n - 2], 1]] : [])].forEach(([hi, lo, k]) => { assert.equal(p[hi].got.length, k); assert.deepEqual(p[hi].got, p[lo].lost); assert.deepEqual(p[hi].lost, p[lo].got);
     const was = s => [...g.hands[s].filter(c => !p[s].got.includes(c)), ...p[s].lost].sort(o); assert.deepEqual(was(lo).slice(-k), p[lo].lost); assert.deepEqual(was(hi).slice(0, k), p[hi].lost); });
   if (n === 5) assert.equal(p[q[2]], null); }
+// When a player goes out, nobody has to beat that last play: the next player still in leads anything. The Asshole going out counts as winning the hand.
+{ const G = E.GAMES.asshole, go = (w, on) => { const g = G.start(4, { revolution: on }, { order: [2, 0, 3, 1] }); g.turn = w; g.hands[w] = C('2s'); g.passed[(w + 1) % 4] = true; const low = [g.hands[(w + 1) % 4][0]]; G.act(g, w, { t: 'play', cards: C('2s') });
+    assert.deepEqual(g.out, [w]); assert.equal(g.cur, null); assert.equal(g.turn, (w + 1) % 4); assert(!g.passed.some(Boolean)); assert(!G.check(g, g.turn, { t: 'play', cards: low })); assert(G.check(g, g.turn, { t: 'pass' })); return g.rev; };
+  assert.equal(go(1, true), true); assert.equal(go(1, false), false); assert.equal(go(0, true), false); }
 console.log('ok');
