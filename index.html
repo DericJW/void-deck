@@ -207,6 +207,8 @@ button:hover>.peek .c{translate:0 -5px}
 .res>div{background:var(--stone);color:var(--ink);border-radius:22px;padding:0 16px 18px;width:min(100%,440px);display:grid;gap:12px;box-shadow:0 7px 0 #06252c;margin-top:44px;animation:bub .25s ease-out}
 .champ{display:flex;justify-content:center;margin-top:-44px}.champ .av{width:104px;margin:0 -8px;filter:drop-shadow(0 4px 3px #0004)}
 .res h2{font-size:27px;text-align:center}.res table,dialog table{width:100%;border-collapse:collapse}td,th{padding:6px 4px;text-align:left;border-bottom:1px solid var(--shade);line-height:1.25}th{font-size:13px;font-weight:600}td.a{width:46px;padding-right:6px}td.a .av{width:40px}td small{display:block;color:#5a5a50;font-size:13.500px;font-weight:600}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;font-weight:800;white-space:nowrap}tr.w td{font-weight:800}
+.cl{width:26px;height:26px;flex:none;overflow:visible}.clh{font-size:24px;display:flex;align-items:center;gap:9px;margin-top:22px}.clh~table{margin-top:8px}.clh .cl{width:34px;height:34px}.cls{display:flex;flex-wrap:wrap;gap:3px;margin-top:2px}.cls .cl{width:19px;height:19px}.cav{position:relative;display:inline-block;flex:none}.cav .av{display:block}.hat{position:absolute;width:55%;left:36%;top:-24%;rotate:14deg}
+.crow{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;gap:4px 14px;margin:8px auto 0;padding:5px 13px;max-width:calc(100% - 16px);background:#06252c99;border-radius:14px;color:#fff}.crow>div{display:flex;align-items:center;gap:5px}.crow .av{width:28px}.crow span:not(.cav){display:flex;align-items:center}.crow .cl{width:22px;height:22px}.crow .cl+.cl{margin-left:-5px}.crow b{font-size:15px;margin-left:3px}.crow em{font-style:normal;font-weight:600;font-size:14px;margin-left:-6px}.crow.many{gap:4px 0;flex-wrap:nowrap;width:calc(100% - 16px);max-width:560px;padding:5px 4px}.crow.many>div{flex:1 1 0;min-width:0;flex-direction:column;gap:2px}.crow.many .cl{width:19px;height:19px}.crow.many .cl+.cl{margin-left:-6px}.crow.many b{margin-left:1px}
 .res .acts{justify-content:center}.res .dim{color:#fff}
 .conf{position:absolute;inset:0;overflow:hidden;pointer-events:none;z-index:7}.conf u{position:absolute;top:-20px;width:10px;height:15px;border-radius:2px;animation:conf 2.600s ease-in forwards}@keyframes conf{to{transform:translateY(105vh) rotate(700deg)}}
 .cover{flex:1;display:grid;place-content:center;gap:16px;text-align:center;padding:24px;justify-items:center}.cover h2{font-size:34px}.cover .av{width:170px}
@@ -405,10 +407,13 @@ function climb(asshole) {
     const can = t => live(g, t) && !g.passed[t] && t !== g.cur.seat;
     const t = after(g, s, can);
     if (t >= 0) { g.turn = t; return; }
+    endHand(g, false);
+  }
+  function endHand(g, out) {                                // the last play stands: its player leads next, or the one after if that player is out
     const w = g.cur.seat; g.last = g.cur; g.cur = null; g.passed = fill(g.n, false);
     g.turn = live(g, w) ? w : after(g, w, x => live(g, x));
-    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
-    say(g, `Everyone passed. {${g.turn}} leads.`);
+    if (asshole && g.o.revolution && !g.rev && g.titles && g.titles[w] === 'Asshole') { g.rev = true; return say(g, `${out ? `{${w}} is out. ` : ''}Revolution by {${w}}! 3 is now highest and 2 lowest. {${g.turn}} leads.`); }
+    say(g, out ? `{${w}} is out! {${g.turn}} can play anything.` : `Everyone passed. {${g.turn}} leads.`);
   }
   function act(g, s, a) {
     g.priv[s] = null;
@@ -423,7 +428,7 @@ function climb(asshole) {
       if (!asshole) return endTaiti(g, s);
       const left = seats(g.n).filter(t => live(g, t));
       if (left.length === 1) { g.out.push(left[0]); return endAss(g); }
-      say(g, `{${s}} is out!`);
+      return endHand(g, true);
     }
     advance(g, s);
   }
@@ -880,7 +885,12 @@ const defs = () => `<svg width="0" height="0" style="position:absolute" aria-hid
   [['J', 4], ['Q', 1], ['K', 0]].map(([k, i]) => `<symbol id="court${k}" viewBox="4 0 92 98">${WHO[i].f('calm')}</symbol>`).join('') + `</defs></svg>`;
 /* bust only, for placing people inside a bigger drawing */
 const bust = (i, x, y, s, mood = 'calm') => `<g transform="translate(${x} ${y}) scale(${s})">${WHO[fix(i)].f(mood)}</g>`;
-root.Art = { WHO, avatar, bust, defs, fix };
+/* clown face for counting Asshole finishes, and the hat worn by whoever leads that count (same grid as avatar) */
+const clown = () => `<svg class="cl" viewBox="0 0 100 100" aria-hidden="true">` + C(17, 42, 16, '#f0624d') + C(83, 42, 16, '#f0624d') + C(13, 60, 12, '#f0624d') + C(87, 60, 12, '#f0624d') + C(50, 54, 36, '#fff6ea')
+  + E(35, 45, 8, 11, '#8fd0e8') + E(65, 45, 8, 11, '#8fd0e8') + C(35, 46, 4.5, INK) + C(65, 46, 4.5, INK) + P('M26 64q24 12 48 0-4 22-24 22t-24-22z', '#d22f27') + P('M34 70q16 6 32 0-4 8-16 8t-16-8z', '#fff') + C(50, 58, 9, '#d22f27') + C(47, 55, 2.5, '#fff')
+  + P('M36 24L52-2 66 22q-15-6-30 2z', '#2f8f8b') + C(52, 3, 6, '#ffcf4a') + '</svg>';
+const hat = () => `<svg class="hat" viewBox="0 0 60 60" aria-hidden="true">` + P('M8 50L30 6 52 50q-22-10-44 0z', '#e0527a') + P('M19 28l22 0 5 10q-16-5-32 0z', '#ffcf4a') + C(30, 8, 7, '#ffcf4a') + L('M8 51q22-11 44 0', '#fff', 7) + '</svg>';
+root.Art = { WHO, avatar, bust, defs, fix, clown, hat };
 })(window);
 </script>
 <script>
@@ -889,7 +899,7 @@ root.Art = { WHO, avatar, bust, defs, fix };
    the public part through its room presence. Each friend's hand is encrypted to that friend's key, since presence
    is readable by everyone in the room. Friends send their moves the same way: presence.a = [number, action]. */
 {
-const { avatar, bust, defs, WHO, fix } = window.Art;
+const { avatar, bust, defs, WHO, fix, clown, hat } = window.Art;
 const { GAMES, mask, ord, val, combo, plays, worth, bidName, cn, rk, su, RN, RW, SN, STR, S2C, CHIPS, MAXBET, pay, pick } = window.Engine;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
@@ -911,7 +921,7 @@ const OPTS = {
 const TAITI = '<h3>Card order</h3><p>3 is lowest, then up to ace, and 2 is highest. Suits go diamonds, clubs, hearts, spades.</p><h3>What you can play</h3><ul><li>A single, pair or triple.</li><li>Five cards: straight, flush, full house, four of a kind with one extra card, or straight flush, in that order.</li><li>You must beat the table with the same number of cards.</li><li>A-2-3-4-5 is the top straight and 2-3-4-5-6 is next. J-Q-K-A-2 is not allowed.</li><li>If everyone else passes, the last player leads anything.</li></ul>';
 const RULES = {
   taiti: TAITI + '<h3>Scoring</h3><p>The holder of the lowest card starts and must include it. The first to clear the hand wins a point for each card the others hold. Ten or more cards count double, and a hand that never played counts triple.</p>',
-  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. The ranks score +2, +1, 0, −1 and −2.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
+  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. When a player goes out, the table clears and the next player can play anything. The ranks score +2, +1, 0, −1 and −2.</li><li>The clown leaderboard counts how often each player finishes as the Asshole at this table. It stays at the top of the table, with one clown for each time.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, or goes out, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
   floating: '<h3>Bidding</h3><p>A bid of 1 means 7 tricks, and 7 means all 13. Suits rank clubs, diamonds, hearts, spades, no-trump. Three passes end the bidding.</p><h3>The secret partner</h3><p>The winning bidder calls any card. Whoever holds it is the partner, and nobody else knows until that card is played. You can call a card you hold and play alone.</p><h3>Play</h3><ul><li>The player after the declarer leads.</li><li>Follow suit if you can. The highest trump wins, or else the highest card of the suit led.</li><li>The round stops once the contract is made or broken.</li></ul><h3>Scoring</h3><p>A made contract gives the declarer and partner 1, 2, 4, 8, 16, 32 or 64 points for levels 1 to 7. If it breaks, each defender gets 1 point for one trick short, doubling for each further trick.</p>',
   contract: '<h3>Partners</h3><p>You partner the player opposite you.</p><h3>Bidding</h3><p>A bid of 1 means 7 tricks. You can double the other side’s bid, and they can redouble. Three passes end the auction. The first of the winning side to name that suit is the declarer.</p><h3>Play</h3><ul><li>The player after the declarer leads, then the dummy hand goes face up.</li><li>The declarer plays both hands.</li><li>Follow suit if you can.</li></ul><h3>Scoring</h3><p>Duplicate bridge scoring, with bonuses for game, slam and doubles. Vulnerability changes with each deal.</p>',
   cheat: '<h3>Play</h3><ul><li>Play 1 to 4 cards face down and say what rank they are. You can lie.</li><li>Your claim must be the same rank as the last one, one up or one down. After threes, you can say twos, threes or fours. Aces sit between kings and twos.</li><li>When someone picks up the pile, the next player starts with any rank.</li><li>If the house rule is switched off, claims count up instead: aces, twos, threes and so on.</li><li>Anyone can call cheat. If the claim was a lie, the liar takes the pile. If it was true, the caller takes it.</li><li>In an online game, you have 10 seconds to call.</li></ul><h3>Winning</h3><p>Clear your hand and survive the last call. Each win is 1 point.</p>',
@@ -951,7 +961,7 @@ function dialog(html) { const d = $('dlg'); d.innerHTML = `<button class="close"
 /* ---------- running a table ---------- */
 const G = () => GAMES[T.game], chipGame = g => g === 'banluck';   // only Ban Luck plays for chips, the others keep a score
 const optsFor = (g, old = {}) => Object.fromEntries(OPTS[g].map(([k, , d]) => [k, old[k] ?? d]));
-const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, score: 0, chips: CHIPS, buys: 0, n: 0, av: 0, ...x });
+const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, score: 0, clown: 0, chips: CHIPS, buys: 0, n: 0, av: 0, ...x });
 const freeAv = () => { const u = T.seats.map(s => s.av), f = WHO.map((_, i) => i).filter(i => !u.includes(i)); return pick(f); };
 function botSeat() { const u = T.seats.map(s => s.av), n = T.seats.map(s => s.name), b = pick(BOTS.filter(b => !u.includes(b[1]) && !n.includes(b[0]))); return mkSeat(b[0], { bot: true, av: b[1] }); }
 const chipped = t => { t.seats.forEach(s => { s.chips = s.chips ?? CHIPS; s.buys = s.buys || 0; }); return t; };   // tables saved before chips existed
@@ -973,7 +983,7 @@ function apply(s, a) {                                        // returns an erro
   let e; try { e = G().check(T.g, s, a); } catch { e = 'That move did not work.'; }
   if (e) return e;
   G().act(T.g, s, a);
-  if (T.g.over) { if (chipGame(T.game)) { T.g.over.delta = pay(T.g, T.seats.map(s => s.chips)); T.g.over.delta.forEach((d, i) => T.seats[i].chips += d); } else T.g.over.delta.forEach((d, i) => T.seats[i].score += d); T.prev = T.g.next || null; }
+  if (T.g.over) { if (chipGame(T.game)) { T.g.over.delta = pay(T.g, T.seats.map(s => s.chips)); T.g.over.delta.forEach((d, i) => T.seats[i].chips += d); } else T.g.over.delta.forEach((d, i) => T.seats[i].score += d); if (T.game === 'asshole') { const s = T.seats[T.g.out[T.g.n - 1]]; s.clown = (s.clown || 0) + 1; } T.prev = T.g.next || null; }
   return null;
 }
 function changed() { save(); view(); render(); publish(); schedule(); }
@@ -1019,7 +1029,7 @@ async function seal(k, o) { const iv = crypto.getRandomValues(new Uint8Array(12)
 async function unseal(k, s) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb(s.slice(0, 16)) }, await keyFor(k), unb(s.slice(16))))); }
 const pubKeys = {};
 async function pack() {
-  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.score, s.n, s.av, 0, s.buys, s.chips]), e: T.err, g: null, h: {} };
+  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.score, s.n, s.av, s.clown || 0, s.buys, s.chips]), e: T.err, g: null, h: {} };
   if (T.g) {
     t.g = mask(T.g, -1); const g = T.g;
     await Promise.all(T.seats.map(async (s, i) => { if (i && s.id && !s.bot && pubKeys[s.id]) { const m = mask(g, i); try { t.h[i] = await seal(pubKeys[s.id], { h: m.hands[i], p: m.priv }); } catch {} } }));
@@ -1069,7 +1079,7 @@ function hostSync() {
     if (i < 0) {
       const fresh = { name, av, id: kid, bot: false, on: true, n: 0 };
       if (T.phase === 'lobby' && T.seats.length < max) { T.seats.push(mkSeat(name, fresh)); i = T.seats.length - 1; }
-      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') Object.assign(T.seats[i], { score: 0, chips: CHIPS, buys: 0 }); }
+      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') Object.assign(T.seats[i], { score: 0, clown: 0, chips: CHIPS, buys: 0 }); }
       ch = true;
     }
     pubKeys[kid] = k; here.add(kid); const s = T.seats[i];
@@ -1100,7 +1110,7 @@ async function guestSync() {
   if (i < 0 && Array.isArray(t.x) && t.x.includes(me.kid)) { leave(); return toast('The host took you off that table.'); }
   let priv = null; if (i >= 0 && t.h && t.h[i]) try { priv = await unseal(p.presence.k, t.h[i]); } catch (e) { console.error(e); }
   if (q !== gseq || S.want !== t.id) return;
-  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], score: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]), buys: +s[8] || 0, chips: +s[9] || 0 }));
+  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], score: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]), clown: Math.max(0, Math.floor(+s[7]) || 0), buys: +s[8] || 0, chips: +s[9] || 0 }));
   let v = null; if (t.g) { v = { ...t.g, hands: (t.g.hands || []).slice() }; if (priv && !t.g.over) { v.hands[i] = priv.h; v.priv = priv.p; } }
   V = { id: t.id, game: t.game, mode: 'online', opts: t.o || {}, phase: t.ph, round: t.r, seats, host: false, hostName: String(p.presence.n || 'the host').slice(0, 14), me: i, v };
   if (i >= 0 && t.e && t.e[i] && t.e[i][0] === S.sent) toast(String(t.e[i][1]).slice(0, 120));
@@ -1280,6 +1290,7 @@ function drawTable() {
   patch(el, [`<div class="bar">${ico('leave1', 'lv', 'back', 'Leave')}<b>${Z.name}<small>Round ${esc(V.round)}</small></b>${ico('snd', 'sn', S.snd ? 'on' : 'off', S.snd ? 'Turn sound off' : 'Turn sound on')}${ico('scores', 'sc', 'cup', 'Scores')}${ico('rules', 'ru', 'help', 'Rules')}</div>`,
 `${V.gone ? `<div class="warn">${esc(V.hostName)} dropped out. The game carries on when they’re back.</div>` : net === 'lost' && V.mode === 'online' ? '<div class="warn">Connection lost. Trying again…</div>' : ''}${off.map(([s, i]) => `<div class="warn">${esc(s.name)} dropped out. <button class="btn alt" id="bo${i}" data-do="botfor" data-i="${i}">Let the computer play</button></div>`).join('')}`,
 `<div id="info" role="status" class="${act ? 'me' : ''}">${status(turn)}</div>`,
+clownRow(),
 `<div class="area"><div class="top"></div><div class="chess"></div>${V.seats.map(seat).join('')}${tricks}<div class="mid">${mid}</div>${v.over ? result() : ''}</div>`,
 `${dumH.length ? `<div class="dum">${v.turn === v.dummy && my === v.decl ? 'Play from dummy' : 'Dummy'}${handRow(order(dumH), 'd', my === v.decl ? bad(v.dummy) : null)}</div>` : ''}`,
 mineH.length ? handRow(order(mineH, S.sort), 'h', bad(my)) : '',
@@ -1290,6 +1301,17 @@ mineH.length ? handRow(order(mineH, S.sort), 'h', bad(my)) : '',
   if (dealt) el.querySelectorAll('.DEAL').forEach(x => { x.classList.add('deal'); [...x.children].forEach((c, i) => c.style.animationDelay = i * 28 + 'ms'); });
 }
 const sgn = d => (d > 0 ? '+' : '') + d;
+const clowns = () => V.seats.filter(s => s.clown > 0).sort((a, b) => b.clown - a.clown);   // who finished as the Asshole at this table, most often first
+const times = k => k === 1 ? 'once' : k === 2 ? 'twice' : k + ' times';
+const clownAv = (s, top) => `<span class="cav">${avatar(s.av, s.clown === top ? 'sad' : 'calm')}${s.clown === top ? hat() : ''}</span>`;
+function clownBoard() {
+  const L = clowns(); if (V.game !== 'asshole' && !L.length) return '';
+  return `<h2 class="clh">${clown()}Clown leaderboard</h2>` + (L.length ? `<p>Times finished as the Asshole</p><table><tbody>${L.map(s => `<tr><td class="a">${clownAv(s, L[0].clown)}</td><td>${esc(s.name)}<div class="cls">${clown().repeat(Math.min(s.clown, 10))}</div></td><td class="n">${s.clown}</td></tr>`).join('')}</tbody></table>` : '<p>Nobody has been the Asshole yet.</p>');
+}
+function clownRow() {                                         // stays on the table during play: one clown for each round a player finished as the Asshole
+  if (V.game !== 'asshole') return ''; const L = clowns();
+  return `<div class="crow ${L.length > 5 ? 'many' : ''}" role="group" aria-label="Clown scoreboard">${L.map(s => `<div role="img" aria-label="${esc(s.name)}: Asshole ${times(s.clown)}" title="${esc(s.name)}">${clownAv(s, L[0].clown)}<span>${s.clown > (L.length > 5 ? 2 : 5) ? clown() + `<b>×${s.clown}</b>` : clown().repeat(s.clown)}</span></div>`).join('') || `${clown()}<em>No clowns yet</em>`}</div>`;
+}
 function result() {
   const o = V.v.over, C = chipGame(V.game), L = V.seats.map((s, i) => i).sort((a, b) => o.delta[b] - o.delta[a]);
   const win = (o.win || []).slice(0, 4);
@@ -1308,7 +1330,7 @@ const DO = {
   leave1: () => dialog(`<h2>Leave the table?</h2><p>${V.host ? 'This ends the game' + (V.mode === 'online' ? ' for everyone' : '') + ' and clears the scores and chips.' : 'The computer takes over your seat. You can come back while the table is open.'}</p><div class="acts" style="margin-top:14px">${btn('leave2', V.host ? 'End the game' : 'Leave', 'hot')}${V.host && V.phase === 'play' ? btn('tolobby', 'Stop this round, keep scores', 'alt') : ''}</div>`),
   resume: () => { const s = store.get('host'); if (s) { T = chipped(s.T); S.holder = s.holder || 0; S.open = T.mode !== 'pass'; if (T.mode === 'online') { if (net !== 'on') { T = null; return toast('Not connected right now.'); } T.seats[0].id = me.kid; } changed(); } },
   rules: () => dialog(`<h2>${GAMES[V.game].name}</h2>${RULES[V.game]}`),
-  scores: () => dialog(`<h2>${chipGame(V.game) ? 'Chips' : 'Scores'}</h2><p>${chipGame(V.game) ? `Everyone started with ${CHIPS}. ` : ''}After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => chipGame(V.game) ? gain(b) - gain(a) : b.score - a.score).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}${chipGame(V.game) && s.buys ? `<small>Ran out ${s.buys === 1 ? 'once' : s.buys + ' times'}</small>` : ''}</td>${chipGame(V.game) ? `<td class="n">${esc(sgn(gain(s)))}</td><td class="n">${esc(s.chips)}</td>` : `<td class="n">${s.score}</td>`}</tr>`).join('')}</tbody></table>`),
+  scores: () => dialog(`<h2>${chipGame(V.game) ? 'Chips' : 'Scores'}</h2><p>${chipGame(V.game) ? `Everyone started with ${CHIPS}. ` : ''}After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => chipGame(V.game) ? gain(b) - gain(a) : b.score - a.score).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}${chipGame(V.game) && s.buys ? `<small>Ran out ${s.buys === 1 ? 'once' : s.buys + ' times'}</small>` : ''}</td>${chipGame(V.game) ? `<td class="n">${esc(sgn(gain(s)))}</td><td class="n">${esc(s.chips)}</td>` : `<td class="n">${s.score}</td>`}</tr>`).join('')}</tbody></table>${chipGame(V.game) ? '' : clownBoard()}`),
   talk: () => { S.tray = !S.tray; render(); },
   phr: e => { S.tray = false; if (V.mode === 'online' && room) { room.presence({ say: [Date.now(), e.i] }).catch(() => {}); render(); } else { bubble(V.me, e.i); if (Math.random() < .6) { const b = V.seats.map((s, i) => i).filter(i => V.seats[i].bot); if (b.length) setTimeout(() => V && bubble(pick(b), pick([0, 1, 3, 5, 7, 8, 10])), 1100); } } },
   av: e => { store.set('av', e.i); const x = $('avs').scrollLeft; profile(); $('avs').scrollLeft = x; $('av' + e.i).focus({ preventScroll: true }); },

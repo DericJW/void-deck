@@ -26,7 +26,9 @@ Host it on GitHub Pages under the owner's account.
 - Cheat: a claim is the same rank as the last one, one up or one down (ace joins king and two). A fresh pile starts at any rank, which is still to be confirmed with the owner. Counting up is a house rule switch.
 - Asshole Taiti ranks are King, Queen, Neutral, Jack, Asshole. Nobody has a rank in the first round.
 - Asshole Taiti swap is automatic: the Asshole's two best for the King's two lowest, the Jack's best for the Queen's lowest.
-- Asshole Taiti: when last round's Asshole wins a hand (everyone else passes), ranks turn over until the round ends. It happens once a round and is a house rule switch.
+- Asshole Taiti: when last round's Asshole wins a hand (everyone else passes, or the Asshole goes out), ranks turn over until the round ends. It happens once a round and is a house rule switch.
+- Asshole Taiti: when a player goes out, the hand ends at once and the next player still in leads anything.
+- Asshole Taiti has a clown leaderboard: how often each player finished as the Asshole. It stays on the table during play and lasts as long as the table, like the scores.
 - Taiti tables show up to four earlier plays layered under the latest one, two on small phones.
 - Only Ban Luck plays for chips. The other games keep their own scores.
 - Ban Luck uses play chips, never real money. Everyone starts a table with 200, and everyone but the banker bets 1 to 50 before the deal. `CHIPS` and `MAXBET` in `engine.js` set the amounts, and `pay()` settles a round.

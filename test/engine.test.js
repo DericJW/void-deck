@@ -56,4 +56,8 @@ for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [.
   assert.deepEqual(B([null, 50, -20, 0]), [-30, 50, -20, 0]); assert.deepEqual(B([null, 100, 50, -20], [10, 9, 9, 20]), [-10, 20, 10, -20]); assert.deepEqual(B([null, -150], [200, 40]), [40, -40]); }
 // Ban Luck bets: whole chips, up to the limit or what you have
 { const G = E.GAMES.banluck, g = G.start(3, {}, null, [200, 200, 12]), ok = (s, v) => !G.check(g, s, { t: 'bet', v }); assert(ok(1, 1) && ok(1, 37) && ok(1, 50) && !ok(1, 51) && !ok(1, 0) && !ok(1, 2.5) && !ok(1, '5')); assert(ok(2, 12) && !ok(2, 13)); assert(!ok(0, 5)); G.act(g, 1, { t: 'bet', v: 37 }); assert.equal(g.hands[1].length, 0); G.act(g, 2, { t: 'bet', v: 12 }); assert.equal(g.hands[1].length, 2); }
+// When a player goes out, nobody has to beat that last play: the next player still in leads anything. The Asshole going out counts as winning the hand.
+{ const G = E.GAMES.asshole, go = (w, on) => { const g = G.start(4, { revolution: on }, { order: [2, 0, 3, 1] }); g.turn = w; g.hands[w] = C('2s'); g.passed[(w + 1) % 4] = true; const low = [g.hands[(w + 1) % 4][0]]; G.act(g, w, { t: 'play', cards: C('2s') });
+    assert.deepEqual(g.out, [w]); assert.equal(g.cur, null); assert.equal(g.turn, (w + 1) % 4); assert(!g.passed.some(Boolean)); assert(!G.check(g, g.turn, { t: 'play', cards: low })); assert(G.check(g, g.turn, { t: 'pass' })); return g.rev; };
+  assert.equal(go(1, true), true); assert.equal(go(1, false), false); assert.equal(go(0, true), false); }
 console.log('ok');
