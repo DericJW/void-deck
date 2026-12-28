@@ -37,11 +37,17 @@ for (const G of Object.values(E.GAMES)) { const g = G.start(4, {}, null); for (l
 // Revolution: ranks turn over, suits do not
 { const R = { rev: true }; assert(beat('3d', '2s', R)); assert(beat('3s', '3d', R)); assert(beat('4d 4s', '5c 5h', R)); assert(!beat('2s', 'Ad', R)); assert(beat('3d 4c 5c 6c 7c', 'Ad 2c 3c 4c 5s', R)); assert(beat('3d 3c 3h 9d 9c', '2d 2c 2h 4d 4c', R)); assert(beat('Ad Ac Ah As 9d', '3d 3c 3h 4d 4c', R)); }
 // It starts when the Asshole wins a hand, from the second round, once a round, and only if the house rule is on
-{ const G = E.GAMES.asshole, play = (prev, on, w) => { const g = G.start(4, { revolution: on }, prev); if (prev) { [...G.pending(g)].forEach(s => G.act(g, s, G.bot(E.mask(g, s), s))); g.need = null; } g.turn = w;
+{ const G = E.GAMES.asshole, play = (prev, on, w) => { const g = G.start(4, { revolution: on }, prev); if (prev) { g.need = null; } g.turn = w;
     const win = c => { G.act(g, w, { t: 'play', cards: [c] }); assert.equal(g.rev, was); for (let i = 0; i < 3; i++) G.act(g, g.turn, { t: 'pass' }); }; let was = false; if (!prev) g.need = null; win(g.hands[w][0]); was = g.rev; const first = g.rev; assert.equal(g.turn, w); win(g.hands[w][0]); assert.equal(g.rev, first); return g; };
   const prev = { order: [2, 0, 3, 1] }; assert(play(prev, true, 1).rev); assert(!play(prev, true, 2).rev); assert(!play(prev, true, 3).rev); assert(!play(prev, false, 1).rev); assert(!play(null, true, 1).rev);
   const g = play(prev, true, 1); g.hands[1] = C('3d 2s'); g.hands[2] = C('Kd 5c'); G.act(g, 1, { t: 'play', cards: C('2s') }); assert(!G.check(g, 2, { t: 'play', cards: C('Kd') })); G.act(g, 2, { t: 'play', cards: C('Kd') }); assert.deepEqual(g.pile, [{ seat: 1, cards: C('2s') }]); assert(!G.start(4, { revolution: true }, prev).rev); }
 // Ranks: none in the first round, then King, Queen, Neutral, Jack, Asshole in the order players went out
 { const G = E.GAMES.asshole, run = g => { while (!g.over) { const s = G.pending(g)[0]; G.act(g, s, G.bot(E.mask(g, s), s)); } return g; }, g = G.start(5, {}, null); assert.equal(g.titles, null); run(g);
   const T = ['King', 'Queen', 'Neutral', 'Jack', 'Asshole']; assert.deepEqual(g.out.map(s => g.over.tag[s]), T); assert.deepEqual(g.out.map(s => g.over.delta[s]), [2, 1, 0, -1, -2]); assert.deepEqual(g.out.map(s => G.start(5, {}, g.next).titles[s]), T); }
+// Swap: two best for the King's two lowest, one best for the Queen's lowest, done by the deal
+for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [...Array(n).keys()].reverse(), g = G.start(n, {}, { order: q }), o = (a, b) => (E.rk(a) + 12) % 13 - (E.rk(b) + 12) % 13 || a - b, p = g.priv;
+  assert.equal(g.phase, 'play'); assert.deepEqual(G.pending(g), [q[0]]); assert.equal(new Set(g.hands.flat()).size, 52);
+  [[q[0], q[n - 1], 2], ...(n > 3 ? [[q[1], q[n - 2], 1]] : [])].forEach(([hi, lo, k]) => { assert.equal(p[hi].got.length, k); assert.deepEqual(p[hi].got, p[lo].lost); assert.deepEqual(p[hi].lost, p[lo].got);
+    const was = s => [...g.hands[s].filter(c => !p[s].got.includes(c)), ...p[s].lost].sort(o); assert.deepEqual(was(lo).slice(-k), p[lo].lost); assert.deepEqual(was(hi).slice(0, k), p[hi].lost); });
+  if (n === 5) assert.equal(p[q[2]], null); }
 console.log('ok');

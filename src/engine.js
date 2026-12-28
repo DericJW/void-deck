@@ -78,22 +78,21 @@ function climb(asshole) {
     g.need = low; g.turn = hands.findIndex(h => h.includes(low));
     if (asshole && prev && prev.order && prev.order.length === n) {
       const q = prev.order, sw = [[q[0], q[n - 1], 2]]; if (n >= 4) sw.push([q[1], q[n - 2], 1]);
-      g.titles = titles(q, n); g.need = null; g.turn = q[0]; g.phase = 'swap';
-      g.swap = sw.map(([hi, lo, k]) => {
-        const best = hands[lo].slice().sort((a, b) => tv(b) - tv(a)).slice(0, k);
-        drop(g, lo, best); g.hands[hi].push(...best); g.priv[hi] = { got: best }; g.priv[lo] = { lost: best };
-        return { hi, lo, k, done: false };
+      g.titles = titles(q, n); g.need = null; g.turn = q[0];
+      sw.forEach(([hi, lo, k]) => {                         // both sides choose from the hand they were dealt, so a card never comes straight back
+        const h = hands[lo].slice().sort(byTv), best = h.slice(-k), low = hands[hi].slice().sort(byTv).slice(0, k);
+        drop(g, lo, best); drop(g, hi, low); g.hands[hi].push(...best); g.hands[lo].push(...low);
+        g.priv[hi] = { got: best, lost: low }; g.priv[lo] = { got: low, lost: best };
       });
-      say(g, 'The bottom seats hand over their best cards.');
+      say(g, `Cards are swapped. {${g.turn}} is King and leads.`);
     } else say(g, `{${g.turn}} has the ${cn(low)} and starts.`);
     return g;
   }
   function titles(q, n) { const t = fill(n, 'Neutral'); t[q[0]] = 'King'; t[q[n - 1]] = 'Asshole'; if (n >= 4) { t[q[1]] = 'Queen'; t[q[n - 2]] = 'Jack'; } return t; }
-  const pending = g => g.over ? [] : g.phase === 'swap' ? g.swap.filter(x => !x.done).map(x => x.hi) : [g.turn];
+  const pending = g => g.over ? [] : [g.turn];
   function check(g, s, a) {
     if (g.over) return 'This round is over.';
     if (!pending(g).includes(s)) return 'Not your turn yet.';
-    if (g.phase === 'swap') { const w = g.swap.find(x => x.hi === s); return a.t !== 'give' || !own(g.hands[s], a.cards) || a.cards.length !== w.k ? `Choose ${w.k} card${w.k > 1 ? 's' : ''} to give.` : null; }
     if (a.t === 'pass') return g.cur ? null : 'You lead, so you must play something.';
     if (a.t !== 'play' || !own(g.hands[s], a.cards)) return 'Choose cards from your hand.';
     const m = combo(a.cards, ord(g));
@@ -112,16 +111,11 @@ function climb(asshole) {
     say(g, `Everyone passed. {${g.turn}} leads.`);
   }
   function act(g, s, a) {
-    if (g.phase === 'swap') {
-      const w = g.swap.find(x => x.hi === s); drop(g, s, a.cards); g.hands[w.lo].push(...a.cards);
-      g.priv[w.lo] = { ...g.priv[w.lo], got: a.cards }; g.priv[s] = null; w.done = true;
-      if (g.swap.every(x => x.done)) { g.phase = 'play'; say(g, `Swaps done. {${g.turn}} leads.`); }
-      return;
-    }
+    g.priv[s] = null;
     if (a.t === 'pass') { g.passed[s] = true; say(g, `{${s}} passed.`); return advance(g, s); }
     const cards = a.cards.slice().sort(byTv), m = combo(cards, ord(g));
     g.pile = g.cur ? [...(g.pile || []), { seat: g.cur.seat, cards: g.cur.cards }].slice(-PILE) : [];   // earlier plays that show under the latest one
-    drop(g, s, cards); g.cur = { seat: s, cards, name: m.name }; g.last = null; g.need = null; g.played[s] = true; g.priv = fill(g.n, null);
+    drop(g, s, cards); g.cur = { seat: s, cards, name: m.name }; g.last = null; g.need = null; g.played[s] = true;
     if (g.o.comeback) g.passed = fill(g.n, false);
     say(g, `{${s}} played ${m.n === 1 ? 'the ' + cn(cards[0]) : m.n < 4 ? `a ${m.name.toLowerCase()} of ${RW[rk(cards[0])]}` : `a ${m.name.toLowerCase()}`}.`);
     if (!g.hands[s].length) {
@@ -143,7 +137,6 @@ function climb(asshole) {
   }
   function bot(g, s) {
     const h = g.hands[s];
-    if (g.phase === 'swap') { const k = g.swap.find(x => x.hi === s).k; return { t: 'give', cards: h.slice().sort((a, b) => h.filter(c => rk(c) === rk(a)).length - h.filter(c => rk(c) === rk(b)).length || tv(a) - tv(b)).sort((a, b) => (tv(a) > 40) - (tv(b) > 40)).slice(0, k) }; }
     const P = plays(h, ord(g)).filter(x => !check(g, s, { t: 'play', cards: x.c }));
     const danger = Math.min(...g.counts.filter((c, i) => i !== s && c > 0)) <= 3;
     const cost = x => {                                      // breaking up groups and burning twos and aces both cost

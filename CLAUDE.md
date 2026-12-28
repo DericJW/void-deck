@@ -25,6 +25,7 @@ Host it on GitHub Pages under the owner's account.
 - Keep the HDB void deck theme.
 - Cheat: a claim is the same rank as the last one, one up or one down (ace joins king and two). A fresh pile starts at any rank, which is still to be confirmed with the owner. Counting up is a house rule switch.
 - Asshole Taiti ranks are King, Queen, Neutral, Jack, Asshole. Nobody has a rank in the first round.
+- Asshole Taiti swap is automatic: the Asshole's two best for the King's two lowest, the Jack's best for the Queen's lowest.
 - Asshole Taiti: when last round's Asshole wins a hand (everyone else passes), ranks turn over until the round ends. It happens once a round and is a house rule switch.
 - Taiti tables show up to four earlier plays layered under the latest one, two on small phones.
 - Ban Luck is for points only.
