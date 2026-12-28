@@ -92,5 +92,10 @@ const defs = () => `<svg width="0" height="0" style="position:absolute" aria-hid
   [['J', 4], ['Q', 1], ['K', 0]].map(([k, i]) => `<symbol id="court${k}" viewBox="4 0 92 98">${WHO[i].f('calm')}</symbol>`).join('') + `</defs></svg>`;
 /* bust only, for placing people inside a bigger drawing */
 const bust = (i, x, y, s, mood = 'calm') => `<g transform="translate(${x} ${y}) scale(${s})">${WHO[fix(i)].f(mood)}</g>`;
-root.Art = { WHO, avatar, bust, defs, fix };
+/* clown face for counting Asshole finishes, and the hat worn by whoever leads that count (same grid as avatar) */
+const clown = () => `<svg class="cl" viewBox="0 0 100 100" aria-hidden="true">` + C(17, 42, 16, '#f0624d') + C(83, 42, 16, '#f0624d') + C(13, 60, 12, '#f0624d') + C(87, 60, 12, '#f0624d') + C(50, 54, 36, '#fff6ea')
+  + E(35, 45, 8, 11, '#8fd0e8') + E(65, 45, 8, 11, '#8fd0e8') + C(35, 46, 4.5, INK) + C(65, 46, 4.5, INK) + P('M26 64q24 12 48 0-4 22-24 22t-24-22z', '#d22f27') + P('M34 70q16 6 32 0-4 8-16 8t-16-8z', '#fff') + C(50, 58, 9, '#d22f27') + C(47, 55, 2.5, '#fff')
+  + P('M36 24L52-2 66 22q-15-6-30 2z', '#2f8f8b') + C(52, 3, 6, '#ffcf4a') + '</svg>';
+const hat = () => `<svg class="hat" viewBox="0 0 60 60" aria-hidden="true">` + P('M8 50L30 6 52 50q-22-10-44 0z', '#e0527a') + P('M19 28l22 0 5 10q-16-5-32 0z', '#ffcf4a') + C(30, 8, 7, '#ffcf4a') + L('M8 51q22-11 44 0', '#fff', 7) + '</svg>';
+root.Art = { WHO, avatar, bust, defs, fix, clown, hat };
 })(window);

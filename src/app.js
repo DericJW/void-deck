@@ -3,7 +3,7 @@
    the public part through its room presence. Each friend's hand is encrypted to that friend's key, since presence
    is readable by everyone in the room. Friends send their moves the same way: presence.a = [number, action]. */
 {
-const { avatar, bust, defs, WHO, fix } = window.Art;
+const { avatar, bust, defs, WHO, fix, clown, hat } = window.Art;
 const { GAMES, mask, ord, val, combo, plays, worth, bidName, cn, rk, su, RN, RW, SN, STR, S2C, BETS, pick } = window.Engine;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
@@ -25,7 +25,7 @@ const OPTS = {
 const TAITI = '<h3>Card order</h3><p>3 is lowest, then up to ace, and 2 is highest. Suits go diamonds, clubs, hearts, spades.</p><h3>What you can play</h3><ul><li>A single, pair or triple.</li><li>Five cards: straight, flush, full house, four of a kind with one extra card, or straight flush, in that order.</li><li>You must beat the table with the same number of cards.</li><li>A-2-3-4-5 is the top straight and 2-3-4-5-6 is next. J-Q-K-A-2 is not allowed.</li><li>If everyone else passes, the last player leads anything.</li></ul>';
 const RULES = {
   taiti: TAITI + '<h3>Scoring</h3><p>The holder of the lowest card starts and must include it. The first to clear the hand wins a point for each card the others hold. Ten or more cards count double, and a hand that never played counts triple.</p>',
-  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. The ranks score +2, +1, 0, −1 and −2.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
+  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. The ranks score +2, +1, 0, −1 and −2.</li><li>The clown leaderboard counts how often each player finishes as the Asshole at this table. Tap the cup to see it.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
   floating: '<h3>Bidding</h3><p>A bid of 1 means 7 tricks, and 7 means all 13. Suits rank clubs, diamonds, hearts, spades, no-trump. Three passes end the bidding.</p><h3>The secret partner</h3><p>The winning bidder calls any card. Whoever holds it is the partner, and nobody else knows until that card is played. You can call a card you hold and play alone.</p><h3>Play</h3><ul><li>The player after the declarer leads.</li><li>Follow suit if you can. The highest trump wins, or else the highest card of the suit led.</li><li>The round stops once the contract is made or broken.</li></ul><h3>Scoring</h3><p>A made contract gives the declarer and partner 1, 2, 4, 8, 16, 32 or 64 points for levels 1 to 7. If it breaks, each defender gets 1 point for one trick short, doubling for each further trick.</p>',
   contract: '<h3>Partners</h3><p>You partner the player opposite you.</p><h3>Bidding</h3><p>A bid of 1 means 7 tricks. You can double the other side’s bid, and they can redouble. Three passes end the auction. The first of the winning side to name that suit is the declarer.</p><h3>Play</h3><ul><li>The player after the declarer leads, then the dummy hand goes face up.</li><li>The declarer plays both hands.</li><li>Follow suit if you can.</li></ul><h3>Scoring</h3><p>Duplicate bridge scoring, with bonuses for game, slam and doubles. Vulnerability changes with each deal.</p>',
   cheat: '<h3>Play</h3><ul><li>Play 1 to 4 cards face down and say what rank they are. You can lie.</li><li>Your claim must be the same rank as the last one, one up or one down. After threes, you can say twos, threes or fours. Aces sit between kings and twos.</li><li>When someone picks up the pile, the next player starts with any rank.</li><li>If the house rule is switched off, claims count up instead: aces, twos, threes and so on.</li><li>Anyone can call cheat. If the claim was a lie, the liar takes the pile. If it was true, the caller takes it.</li><li>In an online game, you have 10 seconds to call.</li></ul><h3>Winning</h3><p>Clear your hand and survive the last call. Each win is 1 point.</p>',
@@ -64,7 +64,7 @@ function dialog(html) { const d = $('dlg'); d.innerHTML = `<button class="close"
 /* ---------- running a table ---------- */
 const G = () => GAMES[T.game];
 const optsFor = (g, old = {}) => Object.fromEntries(OPTS[g].map(([k, , d]) => [k, old[k] ?? d]));
-const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, score: 0, n: 0, av: 0, ...x });
+const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, score: 0, clown: 0, n: 0, av: 0, ...x });
 const freeAv = () => { const u = T.seats.map(s => s.av), f = WHO.map((_, i) => i).filter(i => !u.includes(i)); return pick(f); };
 function botSeat() { const u = T.seats.map(s => s.av), n = T.seats.map(s => s.name), b = pick(BOTS.filter(b => !u.includes(b[1]) && !n.includes(b[0]))); return mkSeat(b[0], { bot: true, av: b[1] }); }
 function newTable(game, mode) {
@@ -84,7 +84,7 @@ function apply(s, a) {                                        // returns an erro
   let e; try { e = G().check(T.g, s, a); } catch { e = 'That move did not work.'; }
   if (e) return e;
   G().act(T.g, s, a);
-  if (T.g.over) { T.g.over.delta.forEach((d, i) => T.seats[i].score += d); T.prev = T.g.next || null; }
+  if (T.g.over) { T.g.over.delta.forEach((d, i) => T.seats[i].score += d); if (T.game === 'asshole') { const s = T.seats[T.g.out[T.g.n - 1]]; s.clown = (s.clown || 0) + 1; } T.prev = T.g.next || null; }
   return null;
 }
 function changed() { save(); view(); render(); publish(); schedule(); }
@@ -130,7 +130,7 @@ async function seal(k, o) { const iv = crypto.getRandomValues(new Uint8Array(12)
 async function unseal(k, s) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb(s.slice(0, 16)) }, await keyFor(k), unb(s.slice(16))))); }
 const pubKeys = {};
 async function pack() {
-  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.score, s.n, s.av]), e: T.err, g: null, h: {} };
+  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.score, s.n, s.av, s.clown || 0]), e: T.err, g: null, h: {} };
   if (T.g) {
     t.g = mask(T.g, -1); const g = T.g;
     await Promise.all(T.seats.map(async (s, i) => { if (i && s.id && !s.bot && pubKeys[s.id]) { const m = mask(g, i); try { t.h[i] = await seal(pubKeys[s.id], { h: m.hands[i], p: m.priv }); } catch {} } }));
@@ -180,7 +180,7 @@ function hostSync() {
     if (i < 0) {
       const fresh = { name, av, id: kid, bot: false, on: true, n: 0 };
       if (T.phase === 'lobby' && T.seats.length < max) { T.seats.push(mkSeat(name, fresh)); i = T.seats.length - 1; }
-      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') T.seats[i].score = 0; }
+      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') T.seats[i].score = T.seats[i].clown = 0; }
       ch = true;
     }
     pubKeys[kid] = k; here.add(kid); const s = T.seats[i];
@@ -211,7 +211,7 @@ async function guestSync() {
   if (i < 0 && Array.isArray(t.x) && t.x.includes(me.kid)) { leave(); return toast('The host took you off that table.'); }
   let priv = null; if (i >= 0 && t.h && t.h[i]) try { priv = await unseal(p.presence.k, t.h[i]); } catch (e) { console.error(e); }
   if (q !== gseq || S.want !== t.id) return;
-  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], score: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]) }));
+  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], score: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]), clown: Math.max(0, Math.floor(+s[7]) || 0) }));
   let v = null; if (t.g) { v = { ...t.g, hands: (t.g.hands || []).slice() }; if (priv && !t.g.over) { v.hands[i] = priv.h; v.priv = priv.p; } }
   V = { id: t.id, game: t.game, mode: 'online', opts: t.o || {}, phase: t.ph, round: t.r, seats, host: false, hostName: String(p.presence.n || 'the host').slice(0, 14), me: i, v };
   if (i >= 0 && t.e && t.e[i] && t.e[i][0] === S.sent) toast(String(t.e[i][1]).slice(0, 120));
@@ -398,10 +398,20 @@ mineH.length ? handRow(order(mineH, S.sort), 'h', bad(my)) : '',
   if (dealt) el.querySelectorAll('.DEAL').forEach(x => { x.classList.add('deal'); [...x.children].forEach((c, i) => c.style.animationDelay = i * 28 + 'ms'); });
 }
 const sgn = d => (d > 0 ? '+' : '') + d;
+const clowns = () => V.seats.filter(s => s.clown > 0).sort((a, b) => b.clown - a.clown);   // who finished as the Asshole at this table, most often first
+const times = k => k === 1 ? 'once' : k === 2 ? 'twice' : k + ' times';
+const clownAv = (s, top) => `<span class="cav">${avatar(s.av, s.clown === top ? 'sad' : 'calm')}${s.clown === top ? hat() : ''}</span>`;
+function clownBoard() {
+  const L = clowns(); if (V.game !== 'asshole' && !L.length) return '';
+  return `<h2 class="clh">${clown()}Clown leaderboard</h2>` + (L.length ? `<p>Times finished as the Asshole</p><table><tbody>${L.map(s => `<tr><td class="a">${clownAv(s, L[0].clown)}</td><td>${esc(s.name)}<div class="cls">${clown().repeat(Math.min(s.clown, 10))}</div></td><td class="n">${s.clown}</td></tr>`).join('')}</tbody></table>` : '<p>Nobody has been the Asshole yet.</p>');
+}
+function clownStrip() {                                       // short version for the end of a round
+  const L = clowns(); return V.game !== 'asshole' || !L.length ? '' : `<div class="strip"><b>${clown()}Clown leaderboard</b><div>${L.map(s => `<span role="img" aria-label="${esc(s.name)}, Asshole ${times(s.clown)}">${clownAv(s, L[0].clown)}${esc(s.name)} <b>${s.clown}</b></span>`).join('')}</div></div>`;
+}
 function result() {
   const o = V.v.over, L = V.seats.map((s, i) => i).sort((a, b) => o.delta[b] - o.delta[a]);
   const win = (o.win || []).slice(0, 4);
-  return `${win.length ? `<div class="conf" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<u style="left:${(i * 37) % 100}%;background:${COLS[i % 6]};animation-delay:${(i * 7 % 26) * 45}ms"></u>`).join('')}</div>` : ''}<div class="res"><div>${win.length ? `<div class="champ">${win.map(i => avatar(V.seats[i].av, 'happy')).join('')}</div>` : '<span></span>'}<h2>${line(o.title)}</h2><table><thead><tr><th colspan="2">Player</th><th class="n">Round</th><th class="n">Total</th></tr></thead><tbody>${L.map(i => `<tr class="${(o.win || []).includes(i) ? 'w' : ''}"><td class="a">${avatar(V.seats[i].av, o.delta[i] > 0 ? 'happy' : o.delta[i] < 0 ? 'sad' : 'calm')}</td><td>${nameOf(i)}<small>${esc(o.tag[i])}</small></td><td class="n">${esc(sgn(o.delta[i]))}</td><td class="n">${esc(V.seats[i].score)}</td></tr>`).join('')}</tbody></table>${V.host ? `<div class="acts">${btn('deal', 'Deal next round')}${btn('tolobby', 'Change game or seats', 'dim')}</div>` : `<p>Waiting for ${esc(V.hostName)} to deal.</p>`}</div></div>`;
+  return `${win.length ? `<div class="conf" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<u style="left:${(i * 37) % 100}%;background:${COLS[i % 6]};animation-delay:${(i * 7 % 26) * 45}ms"></u>`).join('')}</div>` : ''}<div class="res"><div>${win.length ? `<div class="champ">${win.map(i => avatar(V.seats[i].av, 'happy')).join('')}</div>` : '<span></span>'}<h2>${line(o.title)}</h2><table><thead><tr><th colspan="2">Player</th><th class="n">Round</th><th class="n">Total</th></tr></thead><tbody>${L.map(i => `<tr class="${(o.win || []).includes(i) ? 'w' : ''}"><td class="a">${avatar(V.seats[i].av, o.delta[i] > 0 ? 'happy' : o.delta[i] < 0 ? 'sad' : 'calm')}</td><td>${nameOf(i)}<small>${esc(o.tag[i])}</small></td><td class="n">${esc(sgn(o.delta[i]))}</td><td class="n">${esc(V.seats[i].score)}</td></tr>`).join('')}</tbody></table>${V.host ? `<div class="acts">${btn('deal', 'Deal next round')}${btn('tolobby', 'Change game or seats', 'dim')}</div>` : `<p>Waiting for ${esc(V.hostName)} to deal.</p>`}${clownStrip()}</div></div>`;
 }
 
 /* ---------- taps ---------- */
@@ -415,7 +425,7 @@ const DO = {
   leave1: () => dialog(`<h2>Leave the table?</h2><p>${V.host ? 'This ends the game' + (V.mode === 'online' ? ' for everyone' : '') + ' and clears the scores.' : 'The computer takes over your seat. You can come back while the table is open.'}</p><div class="acts" style="margin-top:14px">${btn('leave2', V.host ? 'End the game' : 'Leave', 'hot')}${V.host && V.phase === 'play' ? btn('tolobby', 'Stop this round, keep scores', 'alt') : ''}</div>`),
   resume: () => { const s = store.get('host'); if (s) { T = s.T; S.holder = s.holder || 0; S.open = T.mode !== 'pass'; if (T.mode === 'online') { if (net !== 'on') { T = null; return toast('Not connected right now.'); } T.seats[0].id = me.kid; } changed(); } },
   rules: () => dialog(`<h2>${GAMES[V.game].name}</h2>${RULES[V.game]}`),
-  scores: () => dialog(`<h2>Scores</h2><p>After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => b.score - a.score).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}</td><td class="n">${s.score}</td></tr>`).join('')}</tbody></table>`),
+  scores: () => dialog(`<h2>Scores</h2><p>After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => b.score - a.score).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}</td><td class="n">${s.score}</td></tr>`).join('')}</tbody></table>${clownBoard()}`),
   talk: () => { S.tray = !S.tray; render(); },
   phr: e => { S.tray = false; if (V.mode === 'online' && room) { room.presence({ say: [Date.now(), e.i] }).catch(() => {}); render(); } else { bubble(V.me, e.i); if (Math.random() < .6) { const b = V.seats.map((s, i) => i).filter(i => V.seats[i].bot); if (b.length) setTimeout(() => V && bubble(pick(b), pick([0, 1, 3, 5, 7, 8, 10])), 1100); } } },
   av: e => { store.set('av', e.i); const x = $('avs').scrollLeft; profile(); $('avs').scrollLeft = x; $('av' + e.i).focus({ preventScroll: true }); },
