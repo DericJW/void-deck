@@ -47,7 +47,7 @@ for (const G of Object.values(E.GAMES)) { const g = G.start(4, {}, null); for (l
   const T = ['King', 'Queen', 'Neutral', 'Jack', 'Asshole']; assert.deepEqual(g.out.map(s => g.over.tag[s]), T); assert.deepEqual(g.out.map(s => g.over.delta[s]), [2, 1, 0, -1, -2]); assert.deepEqual(g.out.map(s => G.start(5, {}, g.next).titles[s]), T); }
 // Swap: two best for the King's two lowest, one best for the Queen's lowest, done by the deal
 for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [...Array(n).keys()].reverse(), g = G.start(n, {}, { order: q }), o = (a, b) => (E.rk(a) + 12) % 13 - (E.rk(b) + 12) % 13 || a - b, p = g.priv;
-  assert.equal(g.phase, 'play'); assert.deepEqual(G.pending(g), [q[0]]); assert.equal(new Set(g.hands.flat()).size, 52);
+  assert.equal(g.phase, 'play'); const first = g.hands.findIndex(h => h.includes(4)); assert.deepEqual(G.pending(g), [first]); assert(G.check(g, first, { t: 'play', cards: [g.hands[first].find(c => c !== 4)] })); assert(!G.check(g, first, { t: 'play', cards: [4] })); assert.equal(new Set(g.hands.flat()).size, 52);
   [[q[0], q[n - 1], 2], ...(n > 3 ? [[q[1], q[n - 2], 1]] : [])].forEach(([hi, lo, k]) => { assert.equal(p[hi].got.length, k); assert.deepEqual(p[hi].got, p[lo].lost); assert.deepEqual(p[hi].lost, p[lo].got);
     const was = s => [...g.hands[s].filter(c => !p[s].got.includes(c)), ...p[s].lost].sort(o); assert.deepEqual(was(lo).slice(-k), p[lo].lost); assert.deepEqual(was(hi).slice(0, k), p[hi].lost); });
   if (n === 5) assert.equal(p[q[2]], null); }
@@ -60,4 +60,6 @@ for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [.
 { const G = E.GAMES.asshole, go = (w, on) => { const g = G.start(4, { revolution: on }, { order: [2, 0, 3, 1] }); g.turn = w; g.hands[w] = C('2s'); g.passed[(w + 1) % 4] = true; const low = [g.hands[(w + 1) % 4][0]]; G.act(g, w, { t: 'play', cards: C('2s') });
     assert.deepEqual(g.out, [w]); assert.equal(g.cur, null); assert.equal(g.turn, (w + 1) % 4); assert(!g.passed.some(Boolean)); assert(!G.check(g, g.turn, { t: 'play', cards: low })); assert(G.check(g, g.turn, { t: 'pass' })); return g.rev; };
   assert.equal(go(1, true), true); assert.equal(go(1, false), false); assert.equal(go(0, true), false); }
+// Taiti: the 3 of diamonds starts every round when all the cards are dealt, whoever won the last one
+for (const n of [3, 4]) for (let r = 0, prev = null; r < 20; r++) { const G = E.GAMES.taiti, g = G.start(n, {}, prev); assert.equal(g.need, 4); assert(g.hands[g.turn].includes(4)); while (!g.over) { const s = G.pending(g)[0]; G.act(g, s, G.bot(E.mask(g, s), s)); } prev = g.next || {}; }
 console.log('ok');

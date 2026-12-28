@@ -78,13 +78,14 @@ function climb(asshole) {
     g.need = low; g.turn = hands.findIndex(h => h.includes(low));
     if (asshole && prev && prev.order && prev.order.length === n) {
       const q = prev.order, sw = [[q[0], q[n - 1], 2]]; if (n >= 4) sw.push([q[1], q[n - 2], 1]);
-      g.titles = titles(q, n); g.need = null; g.turn = q[0];
+      g.titles = titles(q, n);
       sw.forEach(([hi, lo, k]) => {                         // both sides choose from the hand they were dealt, so a card never comes straight back
         const h = hands[lo].slice().sort(byTv), best = h.slice(-k), low = hands[hi].slice().sort(byTv).slice(0, k);
         drop(g, lo, best); drop(g, hi, low); g.hands[hi].push(...best); g.hands[lo].push(...low);
         g.priv[hi] = { got: best, lost: low }; g.priv[lo] = { got: low, lost: best };
       });
-      say(g, `Cards are swapped. {${g.turn}} is King and leads.`);
+      g.turn = g.hands.findIndex(h => h.includes(low));      // whoever holds the 3 of diamonds after the swap starts
+      say(g, `Cards are swapped. {${g.turn}} has the ${cn(low)} and starts.`);
     } else say(g, `{${g.turn}} has the ${cn(low)} and starts.`);
     return g;
   }
