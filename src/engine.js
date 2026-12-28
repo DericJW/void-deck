@@ -381,26 +381,17 @@ function worth(cards) {
   else if (n === 5 && !bust) { k = 2; mult = pts === 21 ? 3 : 2; name = 'Five dragon'; }
   return { pts, bust, k, mult, name };
 }
-/* ---------- Chips ----------
-   Everyone starts a table with CHIPS. Each game keeps its own scoring, and RATE turns one of its points into chips. */
-const CHIPS = 200, MAXBET = 50, RATE = { taiti: 1, asshole: 5, floating: 2, contract: .1, cheat: 10, banluck: 1 };
+const CHIPS = 200, MAXBET = 50;                            // what everyone starts with, and the most one hand can bet
 function share(owed, pool) {                                // pay what is owed, or split the pool in proportion when it is too small
   const sum = owed.reduce((a, b) => a + b, 0); if (sum <= pool) return owed.slice();
   const out = owed.map(x => Math.floor(x * pool / sum)); let left = pool - out.reduce((a, b) => a + b, 0);
   seats(owed.length).filter(i => owed[i]).sort((a, b) => owed[b] - owed[a]).forEach(i => { if (left > 0) { out[i]++; left--; } });
   return out;
 }
-function pay(id, g, chips) {                                // chips won and lost in a finished round: adds up to zero, and nobody pays more than they have
-  const banker = id === 'banluck' ? g.bank : -1, d = (banker < 0 ? g.over.delta : g.res).map((x, i) => i === banker ? 0 : Math.round((x || 0) * RATE[id]));
-  let due = d.map(x => Math.max(0, -x)), win = d.map(x => Math.max(0, x));
-  if (banker < 0) {                                         // bridge and cheat only score one side, so the other side pays it
-    const W = win.filter(Boolean).length, L = g.n - W, top = Math.max(...win);
-    if (W && !due.some(Boolean)) { const pot = top * Math.max(W, L); due = win.map(x => x ? 0 : pot / L); win = win.map(x => x ? pot / W : 0); }
-  }
-  const paid = due.map((x, i) => Math.min(x, chips[i])), pot = paid.reduce((a, b) => a + b, 0);
-  const got = share(win, pot + (banker < 0 ? 0 : chips[banker])), r = got.map((x, i) => x - paid[i]);
-  if (banker >= 0) r[banker] = pot - got.reduce((a, b) => a + b, 0);
-  return r;
+function pay(g, chips) {                                    // chips won and lost in a finished round: adds up to zero, and nobody pays more than they have
+  const r = seats(g.n).map(i => i === g.bank ? 0 : g.res[i] || 0), paid = r.map((x, i) => Math.min(Math.max(0, -x), chips[i])), pot = paid.reduce((a, b) => a + b, 0);
+  const got = share(r.map(x => Math.max(0, x)), pot + chips[g.bank]), d = got.map((x, i) => x - paid[i]);
+  d[g.bank] = pot - got.reduce((a, b) => a + b, 0); return d;
 }
 const banluck = {
   top: (g, s) => g.max ? g.max[s] : MAXBET,
