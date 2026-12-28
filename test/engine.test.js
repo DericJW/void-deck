@@ -62,4 +62,9 @@ for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [.
   assert.equal(go(1, true), true); assert.equal(go(1, false), false); assert.equal(go(0, true), false); }
 // Taiti: the 3 of diamonds starts every round when all the cards are dealt, whoever won the last one
 for (const n of [3, 4]) for (let r = 0, prev = null; r < 20; r++) { const G = E.GAMES.taiti, g = G.start(n, {}, prev); assert.equal(g.need, 4); assert(g.hands[g.turn].includes(4)); while (!g.over) { const s = G.pending(g)[0]; G.act(g, s, G.bot(E.mask(g, s), s)); } prev = g.next || {}; }
+// Deal: everyone gets the same number, then the spare cards go one each to the holders of the 3s, diamonds first
+for (const [id, G] of Object.entries({ taiti: E.GAMES.taiti, asshole: E.GAMES.asshole })) for (let n = G.min; n <= G.max; n++) for (let r = 0; r < 200; r++) {
+  const g = G.start(n, {}, null), all = id === 'asshole' || n > 2, each = all ? Math.floor(52 / n) : 13, spare = all ? 52 - each * n : 0, want = Array(n).fill(each);
+  for (let k = 0; k < spare; k++) want[g.hands.findIndex(h => h.includes(4 + k))]++;
+  assert.deepEqual(g.hands.map(h => h.length), want, id + n); assert.equal(new Set(g.hands.flat()).size, each * n + spare); }
 console.log('ok');

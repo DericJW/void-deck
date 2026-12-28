@@ -67,12 +67,10 @@ function climb(asshole) {
   const live = (g, s) => !g.out.includes(s);
   const after = (g, s, ok) => { for (let i = 1; i <= g.n; i++) { const t = (s + i) % g.n; if (ok(t)) return t; } return -1; };
   function start(n, o, prev) {
-    const d = deck(), hands = seats(n).map(() => []);
-    if (!asshole && n < 3) hands.forEach(h => h.push(...d.splice(0, 13)));
-    else {
-      const f = rnd(n); d.forEach((c, i) => { if (asshole || i < 13 * Math.min(n, 4) && n === 4 || i < 51 && n === 3) hands[(f + i) % n].push(c); });
-      if (!asshole && n === 3) hands[Math.max(0, hands.findIndex(h => h.includes(4)))].push(d[51]);
-    }
+    const each = !asshole && n < 3 ? 13 : 52 / n | 0, spare = !asshole && n < 3 ? 0 : 52 - each * n;
+    let d; do d = deck(); while (d.slice(52 - spare).some(c => c >= 4 && c < 4 + spare));   // shuffle again if a 3 that decides who gets a spare card is itself spare
+    const hands = seats(n).map(i => d.slice(i * each, i * each + each));
+    d.slice(52 - spare).map((c, i) => [c, hands.find(h => h.includes(4 + i))]).forEach(([c, h]) => h.push(c));   // one each to the 3 of diamonds, clubs, hearts, spades
     const g = { n, o, hands, phase: 'play', cur: null, last: null, passed: fill(n, false), out: [], played: fill(n, false), log: [], priv: fill(n, null), titles: null, pile: [], rev: false };
     const low = hands.flat().sort(byTv)[0];
     g.need = low; g.turn = hands.findIndex(h => h.includes(low));

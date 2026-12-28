@@ -26,6 +26,7 @@ Host it on GitHub Pages under the owner's account.
 - Cheat: a claim is the same rank as the last one, one up or one down (ace joins king and two). A fresh pile starts at any rank, which is still to be confirmed with the owner. Counting up is a house rule switch.
 - Asshole Taiti ranks are King, Queen, Neutral, Jack, Asshole. Nobody has a rank in the first round.
 - Taiti and Asshole Taiti: the holder of the 3 of diamonds starts every round (after the swap) and must include it.
+- Taiti deals: cards that do not divide evenly go one each to the holders of the 3 of diamonds, clubs, hearts, then spades, before any swap. The deal is reshuffled if one of those deciding 3s is itself spare.
 - Asshole Taiti swap is automatic: the Asshole's two best for the King's two lowest, the Jack's best for the Queen's lowest.
 - Asshole Taiti: when last round's Asshole wins a hand (everyone else passes, or the Asshole goes out), ranks turn over until the round ends. It happens once a round and is a house rule switch.
 - Asshole Taiti: when a player goes out, the hand ends at once and the next player still in leads anything.
