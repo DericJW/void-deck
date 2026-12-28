@@ -88,7 +88,7 @@ function climb(asshole) {
     } else say(g, `{${g.turn}} has the ${cn(low)} and starts.`);
     return g;
   }
-  function titles(q, n) { const t = fill(n, 'Neutral'); t[q[0]] = 'President'; t[q[n - 1]] = 'Asshole'; if (n >= 4) { t[q[1]] = 'Vice-president'; t[q[n - 2]] = 'Vice-asshole'; } return t; }
+  function titles(q, n) { const t = fill(n, 'Neutral'); t[q[0]] = 'King'; t[q[n - 1]] = 'Asshole'; if (n >= 4) { t[q[1]] = 'Queen'; t[q[n - 2]] = 'Jack'; } return t; }
   const pending = g => g.over ? [] : g.phase === 'swap' ? g.swap.filter(x => !x.done).map(x => x.hi) : [g.turn];
   function check(g, s, a) {
     if (g.over) return 'This round is over.';
@@ -138,8 +138,8 @@ function climb(asshole) {
     g.over = { title: `{${w}} wins`, delta: d, tag: g.hands.map((h, i) => i === w ? 'Cleared the hand' : `${h.length} left${!g.played[i] ? ', tripled' : h.length >= 10 ? ', doubled' : ''}`), win: [w] };
   }
   function endAss(g) {
-    const t = titles(g.out, g.n), P = { President: 2, 'Vice-president': 1, Neutral: 0, 'Vice-asshole': -1, Asshole: -2 };
-    g.over = { title: `{${g.out[0]}} is President`, delta: t.map(x => P[x]), tag: t, win: [g.out[0]] }; g.next = { order: g.out.slice() }; g.titles = t;
+    const t = titles(g.out, g.n), P = { King: 2, Queen: 1, Neutral: 0, Jack: -1, Asshole: -2 };
+    g.over = { title: `{${g.out[0]}} is King`, delta: t.map(x => P[x]), tag: t, win: [g.out[0]] }; g.next = { order: g.out.slice() }; g.titles = t;
   }
   function bot(g, s) {
     const h = g.hands[s];

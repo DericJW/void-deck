@@ -41,4 +41,7 @@ for (const G of Object.values(E.GAMES)) { const g = G.start(4, {}, null); for (l
     const win = c => { G.act(g, w, { t: 'play', cards: [c] }); assert.equal(g.rev, was); for (let i = 0; i < 3; i++) G.act(g, g.turn, { t: 'pass' }); }; let was = false; if (!prev) g.need = null; win(g.hands[w][0]); was = g.rev; const first = g.rev; assert.equal(g.turn, w); win(g.hands[w][0]); assert.equal(g.rev, first); return g; };
   const prev = { order: [2, 0, 3, 1] }; assert(play(prev, true, 1).rev); assert(!play(prev, true, 2).rev); assert(!play(prev, true, 3).rev); assert(!play(prev, false, 1).rev); assert(!play(null, true, 1).rev);
   const g = play(prev, true, 1); g.hands[1] = C('3d 2s'); g.hands[2] = C('Kd 5c'); G.act(g, 1, { t: 'play', cards: C('2s') }); assert(!G.check(g, 2, { t: 'play', cards: C('Kd') })); G.act(g, 2, { t: 'play', cards: C('Kd') }); assert.deepEqual(g.pile, [{ seat: 1, cards: C('2s') }]); assert(!G.start(4, { revolution: true }, prev).rev); }
+// Ranks: none in the first round, then King, Queen, Neutral, Jack, Asshole in the order players went out
+{ const G = E.GAMES.asshole, run = g => { while (!g.over) { const s = G.pending(g)[0]; G.act(g, s, G.bot(E.mask(g, s), s)); } return g; }, g = G.start(5, {}, null); assert.equal(g.titles, null); run(g);
+  const T = ['King', 'Queen', 'Neutral', 'Jack', 'Asshole']; assert.deepEqual(g.out.map(s => g.over.tag[s]), T); assert.deepEqual(g.out.map(s => g.over.delta[s]), [2, 1, 0, -1, -2]); assert.deepEqual(g.out.map(s => G.start(5, {}, g.next).titles[s]), T); }
 console.log('ok');
