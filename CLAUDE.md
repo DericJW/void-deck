@@ -28,4 +28,6 @@ Host it on GitHub Pages under the owner's account.
 - Asshole Taiti swap is automatic: the Asshole's two best for the King's two lowest, the Jack's best for the Queen's lowest.
 - Asshole Taiti: when last round's Asshole wins a hand (everyone else passes), ranks turn over until the round ends. It happens once a round and is a house rule switch.
 - Taiti tables show up to four earlier plays layered under the latest one, two on small phones.
-- Ban Luck is for points only.
+- Every game pays in play chips, never real money. Everyone starts a table with 200, and chips carry over between rounds and games. `CHIPS`, `MAXBET` and `RATE` in `engine.js` set the amounts, and `pay()` settles a round.
+- Chips always add up: losers pay winners, and nobody pays more than they have. A player with none gets another 200 at the next deal, and the chips list counts it against them.
+- Ban Luck: everyone but the banker bets 1 to 50 chips before the deal.

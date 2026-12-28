@@ -197,6 +197,9 @@ button:hover>.peek .c{translate:0 -5px}
 .do{display:flex;flex-wrap:wrap;gap:9px;justify-content:center;padding:9px 12px max(13px,env(safe-area-inset-bottom,0px));background:var(--deep);position:relative;z-index:3}
 .do:empty{padding-top:0}
 .do .btn{flex:0 1 auto}.do .grow{flex:1 1 150px;max-width:300px}
+.chp{display:inline-flex;align-items:center;gap:4px;font-weight:800;font-size:13px;line-height:1.2;font-variant-numeric:tabular-nums}.chp::before{content:"";width:12px;height:12px;border-radius:50%;background:radial-gradient(circle,#fff 0 25%,var(--coral) 27%);border:2px dashed #fff;outline:1px solid #a83322;outline-offset:-1px}
+.seat .chp{background:#fffdf4;color:var(--ink);border-radius:8px;padding:1px 7px 1px 5px;margin-top:2px;box-shadow:0 1px 2px #0003}.mine .chp{margin-left:4px}.sit .chp{margin-top:2px}
+.stake{display:flex;gap:12px;width:100%;justify-content:center}.chip{width:54px;height:54px;border-radius:50%;border:5px dashed #fff;background:var(--coral);color:#fff;font-weight:800;font-size:17px;padding:0;box-shadow:0 3px 0 #06313b}.chip.c1{background:#3a7ca5}.chip.c10{background:#1f7a55}.chip.c25{background:#1d2426}.chip:active:not(:disabled){transform:translateY(2px)}.chip:disabled{opacity:.35}
 .quick{display:flex;gap:7px;width:100%;overflow-x:auto;justify-content:safe center;font-size:14.500px;align-items:center}.quick button{flex:none;min-height:44px;padding:0 13px;border-radius:22px;border:2px solid #4c98a8;font-weight:800}.quick button.on{background:var(--sun);border-color:var(--sun);color:var(--ink)}.quick span{color:var(--soft);font-weight:600;padding:4px 0}
 .pickr{display:flex;gap:5px;width:100%;max-width:520px;justify-content:center}.pickr button{flex:1 1 0;max-width:72px;min-height:46px;border-radius:12px;background:var(--stone);color:var(--ink);font-weight:800;padding:0;font-size:18px;box-shadow:0 3px 0 #c5b492}.pickr button:disabled{background:#2c6b78;color:#a9c9cf;box-shadow:none}.pickr button.on{background:var(--sun);box-shadow:0 3px 0 #cf9a1f}.pickr .rd:not(:disabled){color:#d22f27}
 .timer{height:6px;border-radius:3px;background:var(--sun);width:100%;transform-origin:left;animation:shrink 10s linear forwards}@keyframes shrink{to{transform:scaleX(0)}}
@@ -678,18 +681,39 @@ function worth(cards) {
   else if (n === 5 && !bust) { k = 2; mult = pts === 21 ? 3 : 2; name = 'Five dragon'; }
   return { pts, bust, k, mult, name };
 }
-const BETS = [1, 2, 5, 10, 20];
+/* ---------- Chips ----------
+   Everyone starts a table with CHIPS. Each game keeps its own scoring, and RATE turns one of its points into chips. */
+const CHIPS = 200, MAXBET = 50, RATE = { taiti: 1, asshole: 5, floating: 2, contract: .1, cheat: 10, banluck: 1 };
+function share(owed, pool) {                                // pay what is owed, or split the pool in proportion when it is too small
+  const sum = owed.reduce((a, b) => a + b, 0); if (sum <= pool) return owed.slice();
+  const out = owed.map(x => Math.floor(x * pool / sum)); let left = pool - out.reduce((a, b) => a + b, 0);
+  seats(owed.length).filter(i => owed[i]).sort((a, b) => owed[b] - owed[a]).forEach(i => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+function pay(id, g, chips) {                                // chips won and lost in a finished round: adds up to zero, and nobody pays more than they have
+  const banker = id === 'banluck' ? g.bank : -1, d = (banker < 0 ? g.over.delta : g.res).map((x, i) => i === banker ? 0 : Math.round((x || 0) * RATE[id]));
+  let due = d.map(x => Math.max(0, -x)), win = d.map(x => Math.max(0, x));
+  if (banker < 0) {                                         // bridge and cheat only score one side, so the other side pays it
+    const W = win.filter(Boolean).length, L = g.n - W, top = Math.max(...win);
+    if (W && !due.some(Boolean)) { const pot = top * Math.max(W, L); due = win.map(x => x ? 0 : pot / L); win = win.map(x => x ? pot / W : 0); }
+  }
+  const paid = due.map((x, i) => Math.min(x, chips[i])), pot = paid.reduce((a, b) => a + b, 0);
+  const got = share(win, pot + (banker < 0 ? 0 : chips[banker])), r = got.map((x, i) => x - paid[i]);
+  if (banker >= 0) r[banker] = pot - got.reduce((a, b) => a + b, 0);
+  return r;
+}
 const banluck = {
-  start(n, o, prev) {
+  top: (g, s) => g.max ? g.max[s] : MAXBET,
+  start(n, o, prev, chips) {
     const bank = prev && prev.bank !== undefined ? prev.bank % n : 0;
-    const g = { n, o, hands: seats(n).map(() => []), phase: 'bet', bank, turn: bank, bets: fill(n, 0), shown: fill(n, false), done: fill(n, false), res: fill(n, null), log: [], sec: { deck: deck() } };
+    const g = { n, o, hands: seats(n).map(() => []), phase: 'bet', bank, turn: bank, bets: fill(n, 0), max: seats(n).map(i => Math.min(MAXBET, chips ? chips[i] : MAXBET)), shown: fill(n, false), done: fill(n, false), res: fill(n, null), log: [], sec: { deck: deck() } };
     say(g, `{${bank}} is the banker. Place your bets.`); return g;
   },
   pending: g => g.over ? [] : g.phase === 'bet' ? seats(g.n).filter(s => s !== g.bank && !g.bets[s]) : [g.turn],
   check(g, s, a) {
     if (g.over) return 'This round is over.';
     if (!banluck.pending(g).includes(s)) return 'Not your turn yet.';
-    if (g.phase === 'bet') return a.t === 'bet' && BETS.includes(a.v) ? null : 'Pick a bet.';
+    if (g.phase === 'bet') return a.t === 'bet' && Number.isInteger(a.v) && a.v >= 1 && a.v <= banluck.top(g, s) ? null : `Bet from 1 to ${banluck.top(g, s)} chips.`;
     const w = worth(g.hands[s]), k = g.hands[s].length;
     if (a.t === 'hit') return k < 5 && !w.bust ? null : 'No more cards.';
     if (g.phase === 'play') { if (a.t === 'run') return k === 2 && w.pts === 15 ? null : 'You can only run with 15 from two cards.'; return a.t === 'stand' ? (w.pts >= 16 ? null : 'You need at least 16 to stand.') : 'Draw or stand.'; }
@@ -738,7 +762,7 @@ const banluck = {
     g.next = { bank: g.o.rotate ? (g.bank + 1) % g.n : g.bank };
   },
   bot(g, s) {
-    if (g.phase === 'bet') return { t: 'bet', v: pick([1, 2, 2, 5, 5, 10]) };
+    if (g.phase === 'bet') return { t: 'bet', v: Math.min(banluck.top(g, s), pick([5, 10, 10, 15, 20, 25])) };
     const w = worth(g.hands[s]), k = g.hands[s].length;
     if (g.phase === 'play' && k === 2 && w.pts === 15) return { t: 'run' };
     if (w.pts < 16 || (k === 4 && w.pts <= 16 && chance(.5))) return { t: 'hit' };
@@ -756,7 +780,7 @@ const GAMES = {
   floating: { ...bridge(false), name: 'Floating Bridge', min: 4, max: 4, best: 4, blurb: 'Singapore bridge. Bid, then call a secret partner.' },
   contract: { ...bridge(true), name: 'Contract Bridge', min: 4, max: 4, best: 4, blurb: 'Fixed partners, a dummy hand and full scoring.' },
   cheat: { ...cheat, name: 'Cheat', min: 3, max: 8, best: 4, blurb: 'Bluff. Lie about your cards and don\u2019t get caught.' },
-  banluck: { ...banluck, name: 'Ban Luck', min: 2, max: 8, best: 5, blurb: 'New Year blackjack against a banker, for points.' }
+  banluck: { ...banluck, name: 'Ban Luck', min: 2, max: 8, best: 5, blurb: 'New Year blackjack against a banker. Bet your chips.' }
 };
 /* what seat s may see; s = -1 gives the public part only */
 function mask(g, s) {
@@ -766,7 +790,7 @@ function mask(g, s) {
   v.priv = g.priv && s >= 0 ? g.priv[s] || null : null;
   return v;
 }
-const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
+const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, CHIPS, MAXBET, pay, rnd, pick, chance };
 if (typeof module !== 'undefined') module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);
 </script>
@@ -875,7 +899,7 @@ root.Art = { WHO, avatar, bust, defs, fix };
    is readable by everyone in the room. Friends send their moves the same way: presence.a = [number, action]. */
 {
 const { avatar, bust, defs, WHO, fix } = window.Art;
-const { GAMES, mask, ord, val, combo, plays, worth, bidName, cn, rk, su, RN, RW, SN, STR, S2C, BETS, pick } = window.Engine;
+const { GAMES, mask, ord, val, combo, plays, worth, bidName, cn, rk, su, RN, RW, SN, STR, S2C, CHIPS, MAXBET, pay, pick } = window.Engine;
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, m => '&#' + m.charCodeAt(0) + ';');
 const mem = {};                                               // stands in when the browser gives no storage
@@ -894,13 +918,14 @@ const OPTS = {
   contract: [], cheat: [['near', 'Claim the same rank, one up or one down', true]], banluck: [['rotate', 'Banker changes every round', true]]
 };
 const TAITI = '<h3>Card order</h3><p>3 is lowest, then up to ace, and 2 is highest. Suits go diamonds, clubs, hearts, spades.</p><h3>What you can play</h3><ul><li>A single, pair or triple.</li><li>Five cards: straight, flush, full house, four of a kind with one extra card, or straight flush, in that order.</li><li>You must beat the table with the same number of cards.</li><li>A-2-3-4-5 is the top straight and 2-3-4-5-6 is next. J-Q-K-A-2 is not allowed.</li><li>If everyone else passes, the last player leads anything.</li></ul>';
+const chipRule = t => `<h3>Chips</h3><p>Everyone starts the table with ${CHIPS} play chips. ${t} Nobody pays more than they have, so a win can be cut short. If you run out, you get another ${CHIPS} for the next round.</p>`;
 const RULES = {
-  taiti: TAITI + '<h3>Scoring</h3><p>The holder of the lowest card starts and must include it. The first to clear the hand wins a point for each card the others hold. Ten or more cards count double, and a hand that never played counts triple.</p>',
-  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. The ranks score +2, +1, 0, −1 and −2.</li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>',
-  floating: '<h3>Bidding</h3><p>A bid of 1 means 7 tricks, and 7 means all 13. Suits rank clubs, diamonds, hearts, spades, no-trump. Three passes end the bidding.</p><h3>The secret partner</h3><p>The winning bidder calls any card. Whoever holds it is the partner, and nobody else knows until that card is played. You can call a card you hold and play alone.</p><h3>Play</h3><ul><li>The player after the declarer leads.</li><li>Follow suit if you can. The highest trump wins, or else the highest card of the suit led.</li><li>The round stops once the contract is made or broken.</li></ul><h3>Scoring</h3><p>A made contract gives the declarer and partner 1, 2, 4, 8, 16, 32 or 64 points for levels 1 to 7. If it breaks, each defender gets 1 point for one trick short, doubling for each further trick.</p>',
-  contract: '<h3>Partners</h3><p>You partner the player opposite you.</p><h3>Bidding</h3><p>A bid of 1 means 7 tricks. You can double the other side’s bid, and they can redouble. Three passes end the auction. The first of the winning side to name that suit is the declarer.</p><h3>Play</h3><ul><li>The player after the declarer leads, then the dummy hand goes face up.</li><li>The declarer plays both hands.</li><li>Follow suit if you can.</li></ul><h3>Scoring</h3><p>Duplicate bridge scoring, with bonuses for game, slam and doubles. Vulnerability changes with each deal.</p>',
-  cheat: '<h3>Play</h3><ul><li>Play 1 to 4 cards face down and say what rank they are. You can lie.</li><li>Your claim must be the same rank as the last one, one up or one down. After threes, you can say twos, threes or fours. Aces sit between kings and twos.</li><li>When someone picks up the pile, the next player starts with any rank.</li><li>If the house rule is switched off, claims count up instead: aces, twos, threes and so on.</li><li>Anyone can call cheat. If the claim was a lie, the liar takes the pile. If it was true, the caller takes it.</li><li>In an online game, you have 10 seconds to call.</li></ul><h3>Winning</h3><p>Clear your hand and survive the last call. Each win is 1 point.</p>',
-  banluck: '<h3>Aim</h3><p>Beat the banker without going over 21. Everyone needs at least 16 to stand. It is for points only.</p><h3>Aces</h3><p>With two cards an ace is 11, 10 or 1. With three it is 10 or 1. With four or five it is 1.</p><h3>Special hands</h3><ul><li>Ban Ban, two aces: 3 times the bet.</li><li>Ban Luck, an ace with a 10 or picture: 2 times.</li><li>Triple sevens: 7 times.</li><li>Five dragon, five cards without bursting: 2 times, or 3 times on exactly 21.</li></ul><h3>Good to know</h3><ul><li>With 15 from two cards you can run and lose nothing.</li><li>At 16 or more, the banker can open one hand at a time, then draw again.</li><li>If you and the banker both burst, nobody pays.</li></ul>'
+  taiti: TAITI + '<h3>Scoring</h3><p>The holder of the lowest card starts and must include it. The first to clear the hand takes a chip for each card the others hold. Ten or more cards count double, and a hand that never played counts triple.</p>' + chipRule('Each player pays the winner for their own cards.'),
+  asshole: TAITI + '<h3>Ranks</h3><ul><li>Nobody has a rank in the first round. Play goes on until one player is left. First out is King and last is Asshole.</li><li>With four or more players, second is Queen and second-last is Jack.</li><li>Next round, the Asshole gives the two best cards to the King, who gives back the two lowest. The Jack gives the best card to the Queen, who gives back the lowest. This happens by itself.</li><li>The King leads. </li></ul><h3>Revolution</h3><p>From the second round, if the Asshole plays cards that everyone else passes on, there is a revolution. For the rest of that round the card order turns upside down: 3 is highest and 2 is lowest. Suits stay the same, and 3-4-5-6-7 becomes the top straight. You can turn this off in the house rules.</p>' + chipRule('The King wins 10 and the Queen 5. The Jack pays 5 and the Asshole 10.'),
+  floating: '<h3>Bidding</h3><p>A bid of 1 means 7 tricks, and 7 means all 13. Suits rank clubs, diamonds, hearts, spades, no-trump. Three passes end the bidding.</p><h3>The secret partner</h3><p>The winning bidder calls any card. Whoever holds it is the partner, and nobody else knows until that card is played. You can call a card you hold and play alone.</p><h3>Play</h3><ul><li>The player after the declarer leads.</li><li>Follow suit if you can. The highest trump wins, or else the highest card of the suit led.</li><li>The round stops once the contract is made or broken.</li></ul><h3>Scoring</h3><p>A made contract gives the declarer and partner 1, 2, 4, 8, 16, 32 or 64 points for levels 1 to 7. If it breaks, each defender gets 1 point for one trick short, doubling for each further trick.</p>' + chipRule('Each point is 2 chips, paid by the losing side. A declarer playing alone wins from, or pays, all three others.'),
+  contract: '<h3>Partners</h3><p>You partner the player opposite you.</p><h3>Bidding</h3><p>A bid of 1 means 7 tricks. You can double the other side’s bid, and they can redouble. Three passes end the auction. The first of the winning side to name that suit is the declarer.</p><h3>Play</h3><ul><li>The player after the declarer leads, then the dummy hand goes face up.</li><li>The declarer plays both hands.</li><li>Follow suit if you can.</li></ul><h3>Scoring</h3><p>Duplicate bridge scoring, with bonuses for game, slam and doubles. Vulnerability changes with each deal.</p>' + chipRule('Every 10 points is 1 chip. Each loser pays one of the winners.'),
+  cheat: '<h3>Play</h3><ul><li>Play 1 to 4 cards face down and say what rank they are. You can lie.</li><li>Your claim must be the same rank as the last one, one up or one down. After threes, you can say twos, threes or fours. Aces sit between kings and twos.</li><li>When someone picks up the pile, the next player starts with any rank.</li><li>If the house rule is switched off, claims count up instead: aces, twos, threes and so on.</li><li>Anyone can call cheat. If the claim was a lie, the liar takes the pile. If it was true, the caller takes it.</li><li>In an online game, you have 10 seconds to call.</li></ul><h3>Winning</h3><p>Clear your hand and survive the last call.</p>' + chipRule('Everyone else pays the winner 10.'),
+  banluck: '<h3>Aim</h3><p>Beat the banker without going over 21. Everyone needs at least 16 to stand.</p>' + chipRule(`Before the cards are dealt, everyone but the banker bets from 1 to ${MAXBET} chips, or up to what they have left. The banker pays the winners and collects from the losers.`) + '<h3>Aces</h3><p>With two cards an ace is 11, 10 or 1. With three it is 10 or 1. With four or five it is 1.</p><h3>Special hands</h3><ul><li>Ban Ban, two aces: 3 times the bet.</li><li>Ban Luck, an ace with a 10 or picture: 2 times.</li><li>Triple sevens: 7 times.</li><li>Five dragon, five cards without bursting: 2 times, or 3 times on exactly 21.</li></ul><h3>Good to know</h3><ul><li>With 15 from two cards you can run and lose nothing.</li><li>At 16 or more, the banker can open one hand at a time, then draw again.</li><li>If you and the banker both burst, nobody pays.</li></ul>'
 };
 const PHR = ['Wah lau!', 'Steady lah', 'Faster leh', 'Huat ah!', 'Paiseh', 'Shiok!', 'Confirm cheat', 'Walao eh', 'Relak lah', 'Good game', 'Aiyoh', 'Sian'];
 const MOOD = ['shock', 'happy', 'think', 'happy', 'sad', 'happy', 'think', 'shock', 'calm', 'happy', 'shock', 'sad'];   // the face that goes with each phrase
@@ -910,7 +935,7 @@ const FAN = { taiti: [51, 48, 3], asshole: [38, 45, 4], floating: [49, 51, 50], 
 const WEB = !!window.VOID_WEB, invite = () => (location.hash.match(/^#join-([a-z0-9]{6})$/) || [])[1], linkFor = id => location.href.split('#')[0] + '#join-' + id;   // WEB: running outside claude.ai
 let T = null, V = null;                                       // T: full table when this page runs it. V: what this player sees.
 let room = null, user = null, net = 'wait', me = null, peers = [];
-const S = { sel: new Set(), sort: 'rank', lv: 0, cs: 3, cr: 12, holder: 0, open: true, want: null, bub: {}, heard: {}, says: 0, sent: 0, sig: '', keys: {}, qi: {}, cl: null, doing: {}, hk: '', tray: false, snd: store.get('snd') !== false };
+const S = { sel: new Set(), sort: 'rank', lv: 0, cs: 3, cr: 12, holder: 0, open: true, want: null, bub: {}, heard: {}, says: 0, sent: 0, bet: 10, sig: '', keys: {}, qi: {}, cl: null, doing: {}, hk: '', tray: false, snd: store.get('snd') !== false };
 const rid = () => Array.from(crypto.getRandomValues(new Uint8Array(6)), b => (b % 36).toString(36)).join('');
 const myAv = () => fix(store.get('av') ?? 0);
 const myName = () => ($('nm').value.trim() || 'Player').slice(0, 14);
@@ -928,6 +953,7 @@ addEventListener('pointerdown', () => { try { au = au || new AudioContext(); if 
 const card = (c, cls = '') => c < 0 || !RN[rk(c)] ? `<span class="c bk ${cls}"></span>` : `<span class="c ${su(c) === 0 || su(c) === 2 ? 'r' : ''} ${cls}" role="img" aria-label="${cn(c)}"><s>${RN[rk(c)]}<span>${SN[su(c)]}</span></s>${rk(c) > 8 && rk(c) < 12 && !cls.includes('sm') ? `<svg><use href="#court${RN[rk(c)]}"/></svg>` : `<u>${SN[su(c)]}</u>`}</span>`;
 const nameOf = i => esc(V.seats[i] ? V.seats[i].name : '?');
 const line = t => esc(t).replace(/\{(\d+)\}/g, (m, i) => nameOf(+i));
+const chip = n => `<span class="chp" aria-label="${esc(n)} chips">${esc(n)}</span>`;
 const btn = (id, label, cls = '', dis = false) => `<button id="${id}" data-do="${id}" class="btn ${cls}" ${dis ? 'disabled' : ''}>${label}</button>`;
 let toastT; function toast(t) { const e = $('toast'); e.textContent = t; e.hidden = false; clearTimeout(toastT); toastT = setTimeout(() => e.hidden = true, 2600); }
 function dialog(html) { const d = $('dlg'); d.innerHTML = `<button class="close" data-do="close">Close</button>` + html; if (!d.open) d.showModal(); }
@@ -935,9 +961,10 @@ function dialog(html) { const d = $('dlg'); d.innerHTML = `<button class="close"
 /* ---------- running a table ---------- */
 const G = () => GAMES[T.game];
 const optsFor = (g, old = {}) => Object.fromEntries(OPTS[g].map(([k, , d]) => [k, old[k] ?? d]));
-const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, score: 0, n: 0, av: 0, ...x });
+const mkSeat = (name, x = {}) => ({ name, id: null, bot: false, on: true, chips: CHIPS, buys: 0, n: 0, av: 0, ...x });
 const freeAv = () => { const u = T.seats.map(s => s.av), f = WHO.map((_, i) => i).filter(i => !u.includes(i)); return pick(f); };
 function botSeat() { const u = T.seats.map(s => s.av), n = T.seats.map(s => s.name), b = pick(BOTS.filter(b => !u.includes(b[1]) && !n.includes(b[0]))); return mkSeat(b[0], { bot: true, av: b[1] }); }
+const chipped = t => { t.seats.forEach(s => { s.chips = s.chips ?? CHIPS; s.buys = s.buys || 0; }); return t; };   // tables saved before chips existed
 function newTable(game, mode) {
   T = { id: rid(), game, mode, opts: optsFor(game), seats: [mkSeat(myName(), { id: mode === 'online' ? me.kid : null, av: myAv() })], phase: 'lobby', g: null, prev: null, prevKey: '', kick: [], round: 0, err: {} };
   S.holder = 0; S.open = true;
@@ -948,14 +975,15 @@ function newTable(game, mode) {
 function deal() {
   const n = T.seats.length, key = T.game + '|' + T.seats.map(s => s.name).join('|');
   if (T.prevKey !== key) T.prev = null; T.prevKey = key;
-  T.g = G().start(n, T.opts, T.prev); T.phase = 'play'; T.round++; T.err = {}; S.sel.clear(); S.qi = {}; S.open = true; changed();
+  T.seats.forEach(s => { if (s.chips < 1) { s.chips += CHIPS; s.buys++; } });   // out of chips: a fresh stack
+  T.g = G().start(n, T.opts, T.prev, T.seats.map(s => s.chips)); T.phase = 'play'; T.round++; T.err = {}; S.sel.clear(); S.qi = {}; S.open = true; changed();
 }
 function apply(s, a) {                                        // returns an error text or null
   if (!T || !T.g || !a || typeof a !== 'object') return 'No game is running.';
   let e; try { e = G().check(T.g, s, a); } catch { e = 'That move did not work.'; }
   if (e) return e;
   G().act(T.g, s, a);
-  if (T.g.over) { T.g.over.delta.forEach((d, i) => T.seats[i].score += d); T.prev = T.g.next || null; }
+  if (T.g.over) { T.g.over.pay = pay(T.game, T.g, T.seats.map(s => s.chips)); T.g.over.pay.forEach((d, i) => T.seats[i].chips += d); T.prev = T.g.next || null; }
   return null;
 }
 function changed() { save(); view(); render(); publish(); schedule(); }
@@ -1001,7 +1029,7 @@ async function seal(k, o) { const iv = crypto.getRandomValues(new Uint8Array(12)
 async function unseal(k, s) { return JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: unb(s.slice(0, 16)) }, await keyFor(k), unb(s.slice(16))))); }
 const pubKeys = {};
 async function pack() {
-  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.score, s.n, s.av]), e: T.err, g: null, h: {} };
+  const t = { id: T.id, game: T.game, o: T.opts, ph: T.phase, r: T.round, x: T.kick.slice(-6), s: T.seats.map(s => [s.name, s.id, s.bot ? 1 : 0, s.on ? 1 : 0, s.chips, s.n, s.av, 0, s.buys]), e: T.err, g: null, h: {} };
   if (T.g) {
     t.g = mask(T.g, -1); const g = T.g;
     await Promise.all(T.seats.map(async (s, i) => { if (i && s.id && !s.bot && pubKeys[s.id]) { const m = mask(g, i); try { t.h[i] = await seal(pubKeys[s.id], { h: m.hands[i], p: m.priv }); } catch {} } }));
@@ -1051,7 +1079,7 @@ function hostSync() {
     if (i < 0) {
       const fresh = { name, av, id: kid, bot: false, on: true, n: 0 };
       if (T.phase === 'lobby' && T.seats.length < max) { T.seats.push(mkSeat(name, fresh)); i = T.seats.length - 1; }
-      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') T.seats[i].score = 0; }
+      else { i = T.seats.findIndex((s, j) => j && s.bot && !s.id); if (i < 0) continue; Object.assign(T.seats[i], fresh); if (T.phase === 'lobby') Object.assign(T.seats[i], { chips: CHIPS, buys: 0 }); }
       ch = true;
     }
     pubKeys[kid] = k; here.add(kid); const s = T.seats[i];
@@ -1082,7 +1110,7 @@ async function guestSync() {
   if (i < 0 && Array.isArray(t.x) && t.x.includes(me.kid)) { leave(); return toast('The host took you off that table.'); }
   let priv = null; if (i >= 0 && t.h && t.h[i]) try { priv = await unseal(p.presence.k, t.h[i]); } catch (e) { console.error(e); }
   if (q !== gseq || S.want !== t.id) return;
-  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], score: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]) }));
+  const seats = t.s.slice(0, 8).map(s => ({ name: String(s[0]).slice(0, 14), id: s[1], bot: !!s[2], on: !!s[3], chips: +s[4] || 0, n: +s[5] || 0, av: fix(s[6]), buys: +s[8] || 0 }));
   let v = null; if (t.g) { v = { ...t.g, hands: (t.g.hands || []).slice() }; if (priv && !t.g.over) { v.hands[i] = priv.h; v.priv = priv.p; } }
   V = { id: t.id, game: t.game, mode: 'online', opts: t.o || {}, phase: t.ph, round: t.r, seats, host: false, hostName: String(p.presence.n || 'the host').slice(0, 14), me: i, v };
   if (i >= 0 && t.e && t.e[i] && t.e[i][0] === S.sent) toast(String(t.e[i][1]).slice(0, 120));
@@ -1139,7 +1167,7 @@ function drawLobby() {
   const L = $('lobby');
   if (!V || V.me < 0) { L.innerHTML = `<div class="bar">${ico('leave', 'lv', 'back', 'Leave')}<b></b></div><div class="lob"><h2>Finding you a seat</h2><p>${WEB ? 'This can take up to 20 seconds. If nothing happens, check that the host’s page is open and the table isn’t full, or try another Wi-Fi or mobile network.' : 'If this takes more than a few seconds, the table is full or the host has closed it.'}</p></div>`; return; }
   const g = GAMES[V.game], n = V.seats.length, online = V.mode === 'online', h = V.host, can = i => i === V.me && V.mode !== 'pass' || h;
-  const seat = (s, i) => `<button class="sit ${s.on ? '' : 'off'}" data-do="seat" data-i="${i}" id="sit${i}" ${can(i) ? '' : 'disabled'}>${avatar(s.av, S.bub[i] !== undefined ? MOOD[S.bub[i]] : s.on ? 'calm' : 'sad')}<span>${esc(s.name)}</span><small>${s.bot ? 'Computer' : !s.on ? 'Not connected' : i === V.me && V.mode !== 'pass' ? 'You' : i === 0 && online ? 'Host' : ''}${s.score ? ' ' + s.score + ' pts' : ''}</small></button>`;
+  const seat = (s, i) => `<button class="sit ${s.on ? '' : 'off'}" data-do="seat" data-i="${i}" id="sit${i}" ${can(i) ? '' : 'disabled'}>${avatar(s.av, S.bub[i] !== undefined ? MOOD[S.bub[i]] : s.on ? 'calm' : 'sad')}<span>${esc(s.name)}</span><small>${s.bot ? 'Computer' : !s.on ? 'Not connected' : i === V.me && V.mode !== 'pass' ? 'You' : i === 0 && online ? 'Host' : ''}</small>${chip(s.chips)}</button>`;
   L.innerHTML = `<div class="bar">${ico('leave', 'lv', 'back', h && online ? 'Close table' : 'Leave')}<b>${h ? 'Your table' : esc(V.hostName) + '’s table'}</b>${online ? '<claude-share></claude-share>' : ''}${ico('rules', 'ru', 'help', 'Rules')}</div>${V.gone ? `<p class="warn">${esc(V.hostName)} is not connected. The table opens again when they return.</p>` : ''}
 <div class="lob">${h ? `<label><h3>Game</h3><select id="gm">${Object.entries(GAMES).map(([k, x]) => `<option value="${k}" ${k === V.game ? 'selected' : ''}>${x.name}, ${x.min === x.max ? x.min : x.min + ' to ' + x.max} players</option>`).join('')}</select></label>` : `<div><h2>${g.name}</h2><p>${g.blurb}</p></div>`}
 <section><h3>Who’s sitting, ${n} of ${g.max}</h3><div class="slab"><div>${V.seats.map(seat).join('')}${n < g.max ? h ? `<button class="sit" id="addbot" data-do="addbot">${EMPTY}<span>Add computer</span></button>${V.mode === 'pass' ? `<button class="sit" id="addp" data-do="addp">${EMPTY}<span>Add player</span></button>` : ''}` : '' : ''}${online && n < g.max ? `<div class="sit">${EMPTY}<span>Choped</span><small>for a friend</small></div>` : ''}</div></div></section>
@@ -1232,7 +1260,10 @@ function controls(turn) {
     return btn('playc', n ? 'Play ' + cn(sel[0]) : v.turn !== V.me ? 'Choose from dummy' : 'Choose a card', 'grow', !n);
   }
   if (g === 'cheat') return v.phase === 'call' ? (V.mode === 'online' ? `<div class="timer" id="t${v.claim.seat}_${v.pile}"></div>` : '') + btn('cheat', 'Cheat!', 'hot grow') + btn('ok', 'Let it go', 'alt grow') : claims(v) + btn('playx', n > 4 ? '4 cards at most' : n ? `Play ${n} as ${RW[claimed(v)]}` : 'Choose 1 to 4 cards', 'grow', !n || n > 4);
-  if (v.phase === 'bet') return BETS.map(b => `<button class="btn" id="bt${b}" data-do="bet" data-i="${b}">${b}</button>`).join('');
+  if (v.phase === 'bet') {
+    const top = GAMES.banluck.top(v, V.me), b = S.bet = Math.min(S.bet, top);
+    return `<div class="stake" role="group" aria-label="Add chips to your bet">${[1, 5, 10, 25].map(x => `<button id="ad${x}" class="chip c${x}" data-do="addbet" data-i="${x}" aria-label="Add ${x}" ${b + x > top ? 'disabled' : ''}>${x}</button>`).join('')}</div>` + btn('clearbet', 'Clear', 'alt', !b) + btn('maxbet', 'Max ' + top, 'dim', b === top) + btn('bet', b ? `Bet ${b} chip${b === 1 ? '' : 's'}` : 'Add chips to bet', 'grow', !b);
+  }
   const w = worth(v.hands[V.me]), left = V.seats.map((_, i) => i).filter(i => i !== V.me && v.res[i] === null);
   if (v.phase === 'play') return (w.pts === 15 && v.hands[V.me].length === 2 ? btn('run', 'Run with 15', 'alt') : '') + btn('hit', 'Draw', 'dim') + btn('stand', w.pts < 16 ? 'Need 16 to stand' : 'Stand on ' + w.pts, 'grow', w.pts < 16);
   return btn('hit', 'Draw', 'dim') + (left.length > 1 ? left.map(i => `<button class="btn alt" id="op${i}" data-do="open" data-i="${i}" ${w.pts < 16 ? 'disabled' : ''}>Open ${nameOf(i)}</button>`).join('') : '') + btn('all', w.pts < 16 ? 'Need 16 to open' : 'Open all', 'grow', w.pts < 16);
@@ -1248,34 +1279,37 @@ function drawTable() {
   const mineH = v.hands[my] || [], dumH = v.up && v.dummy !== my ? v.hands[v.dummy] || [] : [], playing = br && v.phase === 'play' && turn.includes(my), src = playing ? v.hands[v.turn] || [] : mineH;
   S.sel.forEach(c => { if (!src.includes(c)) S.sel.delete(c); });
   const leg = playing ? Z.legal(v) : null, bad = seat => leg && v.turn === seat ? c => !leg.includes(c) : playing && br ? () => true : null;
-  const mood = i => S.bub[i] !== undefined ? MOOD[S.bub[i]] : v.over ? (v.over.delta[i] > 0 || (v.over.win || []).includes(i) ? 'happy' : v.over.delta[i] < 0 ? 'sad' : 'calm') : v.reveal ? (i === v.reveal.loser ? 'shock' : i === v.reveal.by || i === v.reveal.seat ? 'happy' : 'calm') : (v.out || []).includes(i) ? 'happy' : turn.includes(i) ? 'think' : 'calm';
-  const seat = (_, i) => { if (i === my) return ''; const [x, y] = POS(i, 39, 40), s = V.seats[i], b = badge(i), on = turn.includes(i) && !v.over, sh = g === 'banluck' && v.counts[i] ? `<div class="mini">${(v.hands[i] || Array(v.counts[i]).fill(-1)).map(c => card(c, 'sm')).join('')}</div>` : ''; return `<div class="seat ${on ? 'turn' : ''} ${s.on ? '' : 'off'} ${x < 20 ? 'edgeL' : x > 80 ? 'edgeR' : y < 25 ? 'edgeT' : ''}" style="left:clamp(49px,${x}%,calc(100% - 49px));top:max(44px,${y}%)">${S.bub[i] !== undefined ? `<div class="bub">${PHR[S.bub[i]]}</div>` : ''}<div class="st">${avatar(s.av, mood(i))}${v.counts[i] && g !== 'banluck' ? `<i class="${v.counts[i] < 4 && !br ? 'lo' : ''}" aria-label="${v.counts[i]} cards">${esc(v.counts[i])}</i>` : ''}${on && S.bub[i] === undefined ? '<div class="dots" aria-hidden="true"><u></u><u></u><u></u></div>' : ''}</div><b>${esc(s.name)}</b>${b !== '' ? `<em class="${b === 'Pass' || b === 'Lets it go' ? 'q' : String(b).length > 12 ? 'lg' : ''}">${esc(b)}</em>` : ''}${sh}</div>`; };
+  const mood = i => S.bub[i] !== undefined ? MOOD[S.bub[i]] : v.over ? (paid(v.over)[i] > 0 || (v.over.win || []).includes(i) ? 'happy' : paid(v.over)[i] < 0 ? 'sad' : 'calm') : v.reveal ? (i === v.reveal.loser ? 'shock' : i === v.reveal.by || i === v.reveal.seat ? 'happy' : 'calm') : (v.out || []).includes(i) ? 'happy' : turn.includes(i) ? 'think' : 'calm';
+  const seat = (_, i) => { if (i === my) return ''; const [x, y] = POS(i, 39, 40), s = V.seats[i], b = badge(i), on = turn.includes(i) && !v.over, sh = g === 'banluck' && v.counts[i] ? `<div class="mini">${(v.hands[i] || Array(v.counts[i]).fill(-1)).map(c => card(c, 'sm')).join('')}</div>` : ''; return `<div class="seat ${on ? 'turn' : ''} ${s.on ? '' : 'off'} ${x < 20 ? 'edgeL' : x > 80 ? 'edgeR' : y < 25 ? 'edgeT' : ''}" style="left:clamp(49px,${x}%,calc(100% - 49px));top:max(44px,${y}%)">${S.bub[i] !== undefined ? `<div class="bub">${PHR[S.bub[i]]}</div>` : ''}<div class="st">${avatar(s.av, mood(i))}${v.counts[i] && g !== 'banluck' ? `<i class="${v.counts[i] < 4 && !br ? 'lo' : ''}" aria-label="${v.counts[i]} cards">${esc(v.counts[i])}</i>` : ''}${on && S.bub[i] === undefined ? '<div class="dots" aria-hidden="true"><u></u><u></u><u></u></div>' : ''}</div><b>${esc(s.name)}</b>${chip(s.chips)}${b !== '' ? `<em class="${b === 'Pass' || b === 'Lets it go' ? 'q' : String(b).length > 12 ? 'lg' : ''}">${esc(b)}</em>` : ''}${sh}</div>`; };
   let tricks = ''; if (br && v.phase === 'play') { const t = v.trick.length ? v.trick : v.lastTrick ? v.lastTrick.cards : []; tricks = t.map(([s, c], k) => { const [x, y] = POS(s, 14, 19); return `<div class="tk ${v.trick.length ? '' : 'old'} ${!v.trick.length && s === v.lastTrick.by ? 'won' : ''}" style="left:${x}%;top:${y}%"><span ${from(s)}>${card(c, v.trick.length && k === t.length - 1 ? 'POP' : '')}</span></div>`; }).join(''); }
   const mid = centre(turn), sig = JSON.stringify([v.cur, v.trick, v.claim, v.pile, v.reveal]), fresh = sig !== S.sig; S.sig = sig;
   const off = V.host && V.mode === 'online' ? V.seats.map((s, i) => [s, i]).filter(([s]) => !s.on && !s.bot) : [], b = badge(my);
   const w = g === 'banluck' && mineH.length ? worth(mineH).name : mineH.length ? mineH.length + (mineH.length === 1 ? ' card' : ' cards') : (v.out || []).includes(my) ? 'You’re out' : '';
   const act = turn.includes(my) && !v.over, round = V.id + '.' + V.round;
   if (fresh && S.last0 === round) sound('card'); if (act && !S.act) sound('turn'); if (v.over && !S.over) sound((v.over.win || []).includes(my) ? 'win' : 'end'); S.act = act; S.over = !!v.over;
-  patch(el, [`<div class="bar">${ico('leave1', 'lv', 'back', 'Leave')}<b>${Z.name}<small>Round ${esc(V.round)}</small></b>${ico('snd', 'sn', S.snd ? 'on' : 'off', S.snd ? 'Turn sound off' : 'Turn sound on')}${ico('scores', 'sc', 'cup', 'Scores')}${ico('rules', 'ru', 'help', 'Rules')}</div>`,
+  patch(el, [`<div class="bar">${ico('leave1', 'lv', 'back', 'Leave')}<b>${Z.name}<small>Round ${esc(V.round)}</small></b>${ico('snd', 'sn', S.snd ? 'on' : 'off', S.snd ? 'Turn sound off' : 'Turn sound on')}${ico('scores', 'sc', 'cup', 'Chips')}${ico('rules', 'ru', 'help', 'Rules')}</div>`,
 `${V.gone ? `<div class="warn">${esc(V.hostName)} dropped out. The game carries on when they’re back.</div>` : net === 'lost' && V.mode === 'online' ? '<div class="warn">Connection lost. Trying again…</div>' : ''}${off.map(([s, i]) => `<div class="warn">${esc(s.name)} dropped out. <button class="btn alt" id="bo${i}" data-do="botfor" data-i="${i}">Let the computer play</button></div>`).join('')}`,
 `<div id="info" role="status" class="${act ? 'me' : ''}">${status(turn)}</div>`,
 `<div class="area"><div class="top"></div><div class="chess"></div>${V.seats.map(seat).join('')}${tricks}<div class="mid">${mid}</div>${v.over ? result() : ''}</div>`,
 `${dumH.length ? `<div class="dum">${v.turn === v.dummy && my === v.decl ? 'Play from dummy' : 'Dummy'}${handRow(order(dumH), 'd', my === v.decl ? bad(v.dummy) : null)}</div>` : ''}`,
 mineH.length ? handRow(order(mineH, S.sort), 'h', bad(my)) : '',
-`<div class="foot"><div class="mine">${S.bub[my] !== undefined ? `<div class="bub">${PHR[S.bub[my]]}</div>` : ''}<div class="me ${act ? 'turn' : ''}">${avatar(V.seats[my].av, act ? 'calm' : mood(my))}</div><span>${nameOf(my)}<br><small>${[w, b].filter(x => x !== '').map(esc).join(', ')}</small></span>${g === 'taiti' || g === 'asshole' ? `<button data-do="sort" id="so">By ${S.sort === 'rank' ? 'suit' : 'rank'}</button>` : ''}${V.mode !== 'pass' ? `<button data-do="talk" id="ta" aria-expanded="${S.tray}">Say</button>` : ''}</div>${S.tray ? `<div class="tray">${PHR.map((p, i) => `<button id="ph${i}" data-do="phr" data-i="${i}">${p}</button>`).join('')}</div>` : ''}</div>`,
+`<div class="foot"><div class="mine">${S.bub[my] !== undefined ? `<div class="bub">${PHR[S.bub[my]]}</div>` : ''}<div class="me ${act ? 'turn' : ''}">${avatar(V.seats[my].av, act ? 'calm' : mood(my))}</div><span>${nameOf(my)}<br><small>${[w, b].filter(x => x !== '').map(esc).join(', ')}</small> ${chip(V.seats[my].chips)}</span>${g === 'taiti' || g === 'asshole' ? `<button data-do="sort" id="so">By ${S.sort === 'rank' ? 'suit' : 'rank'}</button>` : ''}${V.mode !== 'pass' ? `<button data-do="talk" id="ta" aria-expanded="${S.tray}">Say</button>` : ''}</div>${S.tray ? `<div class="tray">${PHR.map((p, i) => `<button id="ph${i}" data-do="phr" data-i="${i}">${p}</button>`).join('')}</div>` : ''}</div>`,
 `<div class="do">${controls(turn)}</div>`]);
   el.querySelectorAll('.POP').forEach(x => { x.classList.remove('POP'); if (fresh) x.classList.add('pop'); });
   const dealt = S.last0 !== round; S.last0 = round;
   if (dealt) el.querySelectorAll('.DEAL').forEach(x => { x.classList.add('deal'); [...x.children].forEach((c, i) => c.style.animationDelay = i * 28 + 'ms'); });
 }
+const paid = o => o.pay || o.delta;                            // chips each player won or lost
 const sgn = d => (d > 0 ? '+' : '') + d;
 function result() {
-  const o = V.v.over, L = V.seats.map((s, i) => i).sort((a, b) => o.delta[b] - o.delta[a]);
+  const o = V.v.over, P = paid(o), L = V.seats.map((s, i) => i).sort((a, b) => P[b] - P[a]);
+  const tag = i => [o.tag[i], V.game === 'contract' && o.delta[i] > 0 ? o.delta[i] + ' points' : '', V.seats[i].chips < 1 ? `out of chips, gets ${CHIPS} more` : ''].filter(Boolean).join(', ');
   const win = (o.win || []).slice(0, 4);
-  return `${win.length ? `<div class="conf" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<u style="left:${(i * 37) % 100}%;background:${COLS[i % 6]};animation-delay:${(i * 7 % 26) * 45}ms"></u>`).join('')}</div>` : ''}<div class="res"><div>${win.length ? `<div class="champ">${win.map(i => avatar(V.seats[i].av, 'happy')).join('')}</div>` : '<span></span>'}<h2>${line(o.title)}</h2><table><thead><tr><th colspan="2">Player</th><th class="n">Round</th><th class="n">Total</th></tr></thead><tbody>${L.map(i => `<tr class="${(o.win || []).includes(i) ? 'w' : ''}"><td class="a">${avatar(V.seats[i].av, o.delta[i] > 0 ? 'happy' : o.delta[i] < 0 ? 'sad' : 'calm')}</td><td>${nameOf(i)}<small>${esc(o.tag[i])}</small></td><td class="n">${esc(sgn(o.delta[i]))}</td><td class="n">${esc(V.seats[i].score)}</td></tr>`).join('')}</tbody></table>${V.host ? `<div class="acts">${btn('deal', 'Deal next round')}${btn('tolobby', 'Change game or seats', 'dim')}</div>` : `<p>Waiting for ${esc(V.hostName)} to deal.</p>`}</div></div>`;
+  return `${win.length ? `<div class="conf" aria-hidden="true">${Array.from({ length: 26 }, (_, i) => `<u style="left:${(i * 37) % 100}%;background:${COLS[i % 6]};animation-delay:${(i * 7 % 26) * 45}ms"></u>`).join('')}</div>` : ''}<div class="res"><div>${win.length ? `<div class="champ">${win.map(i => avatar(V.seats[i].av, 'happy')).join('')}</div>` : '<span></span>'}<h2>${line(o.title)}</h2><table><thead><tr><th colspan="2">Player</th><th class="n">Won</th><th class="n">Chips</th></tr></thead><tbody>${L.map(i => `<tr class="${(o.win || []).includes(i) ? 'w' : ''}"><td class="a">${avatar(V.seats[i].av, P[i] > 0 ? 'happy' : P[i] < 0 ? 'sad' : 'calm')}</td><td>${nameOf(i)}<small>${esc(tag(i))}</small></td><td class="n">${esc(sgn(P[i]))}</td><td class="n">${esc(V.seats[i].chips)}</td></tr>`).join('')}</tbody></table>${V.host ? `<div class="acts">${btn('deal', 'Deal next round')}${btn('tolobby', 'Change game or seats', 'dim')}</div>` : `<p>Waiting for ${esc(V.hostName)} to deal.</p>`}</div></div>`;
 }
 
 /* ---------- taps ---------- */
+const gain = s => s.chips - CHIPS * (1 + s.buys);               // up or down since the start, counting fresh stacks
 const sel = () => [...S.sel];
 const DO = {
   close: () => $('dlg').close(),
@@ -1283,10 +1317,10 @@ const DO = {
   mode: async e => { $('dlg').close(); if (e.id2 === 'online') { if (net !== 'on') return toast('Not connected right now.'); if (me.local && live().some(p => !p.sameTab && p.presence.k === me.k)) await identity(true); me.local = false; } newTable(S.pick, e.id2); scrollTo(0, 0); },
   join: e => net === 'on' ? join(e.id2) : toast('Still connecting. Try again in a moment.'), joincode: () => { const c = $('code').value.trim().toLowerCase(); if (!/^[a-z0-9]{6}$/.test(c)) return toast('A table code has 6 letters or numbers.'); DO.join({ id2: c }); },
   copy: () => navigator.clipboard.writeText(linkFor(V.id)).then(() => toast('Link copied'), () => toast('Couldn’t copy. Press and hold the link instead.')), sharelink: () => navigator.share({ title: 'Void Deck', text: 'Join my card table', url: linkFor(V.id) }).catch(() => {}), leave: () => { if (V && V.host && T.round) return DO.leave1(); leave(); }, leave2: leave,
-  leave1: () => dialog(`<h2>Leave the table?</h2><p>${V.host ? 'This ends the game' + (V.mode === 'online' ? ' for everyone' : '') + ' and clears the scores.' : 'The computer takes over your seat. You can come back while the table is open.'}</p><div class="acts" style="margin-top:14px">${btn('leave2', V.host ? 'End the game' : 'Leave', 'hot')}${V.host && V.phase === 'play' ? btn('tolobby', 'Stop this round, keep scores', 'alt') : ''}</div>`),
-  resume: () => { const s = store.get('host'); if (s) { T = s.T; S.holder = s.holder || 0; S.open = T.mode !== 'pass'; if (T.mode === 'online') { if (net !== 'on') { T = null; return toast('Not connected right now.'); } T.seats[0].id = me.kid; } changed(); } },
+  leave1: () => dialog(`<h2>Leave the table?</h2><p>${V.host ? 'This ends the game' + (V.mode === 'online' ? ' for everyone' : '') + ' and clears the chips.' : 'The computer takes over your seat. You can come back while the table is open.'}</p><div class="acts" style="margin-top:14px">${btn('leave2', V.host ? 'End the game' : 'Leave', 'hot')}${V.host && V.phase === 'play' ? btn('tolobby', 'Stop this round, keep chips', 'alt') : ''}</div>`),
+  resume: () => { const s = store.get('host'); if (s) { T = chipped(s.T); S.holder = s.holder || 0; S.open = T.mode !== 'pass'; if (T.mode === 'online') { if (net !== 'on') { T = null; return toast('Not connected right now.'); } T.seats[0].id = me.kid; } changed(); } },
   rules: () => dialog(`<h2>${GAMES[V.game].name}</h2>${RULES[V.game]}`),
-  scores: () => dialog(`<h2>Scores</h2><p>After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => b.score - a.score).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}</td><td class="n">${s.score}</td></tr>`).join('')}</tbody></table>`),
+  scores: () => dialog(`<h2>Chips</h2><p>Everyone started with ${CHIPS}. After ${V.v && !V.v.over ? V.round - 1 : V.round} round${(V.v && !V.v.over ? V.round - 1 : V.round) === 1 ? '' : 's'}</p><table><tbody>${V.seats.slice().sort((a, b) => gain(b) - gain(a)).map(s => `<tr><td class="a">${avatar(s.av)}</td><td>${esc(s.name)}${s.buys ? `<small>Ran out ${s.buys === 1 ? 'once' : s.buys + ' times'}</small>` : ''}</td><td class="n">${esc(sgn(gain(s)))}</td><td class="n">${esc(s.chips)}</td></tr>`).join('')}</tbody></table>`),
   talk: () => { S.tray = !S.tray; render(); },
   phr: e => { S.tray = false; if (V.mode === 'online' && room) { room.presence({ say: [Date.now(), e.i] }).catch(() => {}); render(); } else { bubble(V.me, e.i); if (Math.random() < .6) { const b = V.seats.map((s, i) => i).filter(i => V.seats[i].bot); if (b.length) setTimeout(() => V && bubble(pick(b), pick([0, 1, 3, 5, 7, 8, 10])), 1100); } } },
   av: e => { store.set('av', e.i); const x = $('avs').scrollLeft; profile(); $('avs').scrollLeft = x; $('av' + e.i).focus({ preventScroll: true }); },
@@ -1310,7 +1344,7 @@ const DO = {
   cheat: () => send({ t: 'cheat' }), ok: () => send({ t: 'ok' }),
   cheatAs: e => { apply(e.i, { t: 'cheat' }); changed(); },
   okall: () => { const g = T.g; for (const s of G().pending(g)) if (!T.seats[s].bot && g.phase === 'call') apply(s, { t: 'ok' }); changed(); },
-  bet: e => send({ t: 'bet', v: e.i }), hit: () => send({ t: 'hit' }), stand: () => send({ t: 'stand' }), run: () => send({ t: 'run' }), all: () => send({ t: 'all' }), open: e => send({ t: 'open', seat: e.i })
+  addbet: e => { S.bet += e.i; render(); }, clearbet: () => { S.bet = 0; render(); }, maxbet: () => { S.bet = GAMES.banluck.top(V.v, V.me); render(); }, bet: () => send({ t: 'bet', v: S.bet }), hit: () => send({ t: 'hit' }), stand: () => send({ t: 'stand' }), run: () => send({ t: 'run' }), all: () => send({ t: 'all' }), open: e => send({ t: 'open', seat: e.i })
 };
 document.addEventListener('click', ev => {
   const b = ev.target.closest('[data-do]'); if (!b || b.disabled) { if (ev.target === $('dlg')) $('dlg').close(); return; }
@@ -1333,7 +1367,7 @@ $('nm').value = store.get('name') || '';
 if (WEB) { document.querySelector('#tables').previousElementSibling.textContent = 'Join a table'; addEventListener('hashchange', () => { if (!V && !S.want) homeTables(); }); }
 function boot(d) {
   const s = sget('host') || (d && d.T ? d : null);
-  if (s && s.T) { T = s.T; S.holder = s.holder || 0; S.open = T.mode !== 'pass'; view(); schedule(); } else S.want = sget('want') || (d && d.want) || null;
+  if (s && s.T) { T = chipped(s.T); S.holder = s.holder || 0; S.open = T.mode !== 'pass'; view(); schedule(); } else S.want = sget('want') || (d && d.want) || null;
   render(); if (window.claude && claude.use) connect(); else { net = 'off'; render(); }
 }
 if (window.claude?.hot?.ready) claude.hot.ready(boot); else boot(window.claude?.hot?.data);

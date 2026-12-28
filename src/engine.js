@@ -381,18 +381,39 @@ function worth(cards) {
   else if (n === 5 && !bust) { k = 2; mult = pts === 21 ? 3 : 2; name = 'Five dragon'; }
   return { pts, bust, k, mult, name };
 }
-const BETS = [1, 2, 5, 10, 20];
+/* ---------- Chips ----------
+   Everyone starts a table with CHIPS. Each game keeps its own scoring, and RATE turns one of its points into chips. */
+const CHIPS = 200, MAXBET = 50, RATE = { taiti: 1, asshole: 5, floating: 2, contract: .1, cheat: 10, banluck: 1 };
+function share(owed, pool) {                                // pay what is owed, or split the pool in proportion when it is too small
+  const sum = owed.reduce((a, b) => a + b, 0); if (sum <= pool) return owed.slice();
+  const out = owed.map(x => Math.floor(x * pool / sum)); let left = pool - out.reduce((a, b) => a + b, 0);
+  seats(owed.length).filter(i => owed[i]).sort((a, b) => owed[b] - owed[a]).forEach(i => { if (left > 0) { out[i]++; left--; } });
+  return out;
+}
+function pay(id, g, chips) {                                // chips won and lost in a finished round: adds up to zero, and nobody pays more than they have
+  const banker = id === 'banluck' ? g.bank : -1, d = (banker < 0 ? g.over.delta : g.res).map((x, i) => i === banker ? 0 : Math.round((x || 0) * RATE[id]));
+  let due = d.map(x => Math.max(0, -x)), win = d.map(x => Math.max(0, x));
+  if (banker < 0) {                                         // bridge and cheat only score one side, so the other side pays it
+    const W = win.filter(Boolean).length, L = g.n - W, top = Math.max(...win);
+    if (W && !due.some(Boolean)) { const pot = top * Math.max(W, L); due = win.map(x => x ? 0 : pot / L); win = win.map(x => x ? pot / W : 0); }
+  }
+  const paid = due.map((x, i) => Math.min(x, chips[i])), pot = paid.reduce((a, b) => a + b, 0);
+  const got = share(win, pot + (banker < 0 ? 0 : chips[banker])), r = got.map((x, i) => x - paid[i]);
+  if (banker >= 0) r[banker] = pot - got.reduce((a, b) => a + b, 0);
+  return r;
+}
 const banluck = {
-  start(n, o, prev) {
+  top: (g, s) => g.max ? g.max[s] : MAXBET,
+  start(n, o, prev, chips) {
     const bank = prev && prev.bank !== undefined ? prev.bank % n : 0;
-    const g = { n, o, hands: seats(n).map(() => []), phase: 'bet', bank, turn: bank, bets: fill(n, 0), shown: fill(n, false), done: fill(n, false), res: fill(n, null), log: [], sec: { deck: deck() } };
+    const g = { n, o, hands: seats(n).map(() => []), phase: 'bet', bank, turn: bank, bets: fill(n, 0), max: seats(n).map(i => Math.min(MAXBET, chips ? chips[i] : MAXBET)), shown: fill(n, false), done: fill(n, false), res: fill(n, null), log: [], sec: { deck: deck() } };
     say(g, `{${bank}} is the banker. Place your bets.`); return g;
   },
   pending: g => g.over ? [] : g.phase === 'bet' ? seats(g.n).filter(s => s !== g.bank && !g.bets[s]) : [g.turn],
   check(g, s, a) {
     if (g.over) return 'This round is over.';
     if (!banluck.pending(g).includes(s)) return 'Not your turn yet.';
-    if (g.phase === 'bet') return a.t === 'bet' && BETS.includes(a.v) ? null : 'Pick a bet.';
+    if (g.phase === 'bet') return a.t === 'bet' && Number.isInteger(a.v) && a.v >= 1 && a.v <= banluck.top(g, s) ? null : `Bet from 1 to ${banluck.top(g, s)} chips.`;
     const w = worth(g.hands[s]), k = g.hands[s].length;
     if (a.t === 'hit') return k < 5 && !w.bust ? null : 'No more cards.';
     if (g.phase === 'play') { if (a.t === 'run') return k === 2 && w.pts === 15 ? null : 'You can only run with 15 from two cards.'; return a.t === 'stand' ? (w.pts >= 16 ? null : 'You need at least 16 to stand.') : 'Draw or stand.'; }
@@ -441,7 +462,7 @@ const banluck = {
     g.next = { bank: g.o.rotate ? (g.bank + 1) % g.n : g.bank };
   },
   bot(g, s) {
-    if (g.phase === 'bet') return { t: 'bet', v: pick([1, 2, 2, 5, 5, 10]) };
+    if (g.phase === 'bet') return { t: 'bet', v: Math.min(banluck.top(g, s), pick([5, 10, 10, 15, 20, 25])) };
     const w = worth(g.hands[s]), k = g.hands[s].length;
     if (g.phase === 'play' && k === 2 && w.pts === 15) return { t: 'run' };
     if (w.pts < 16 || (k === 4 && w.pts <= 16 && chance(.5))) return { t: 'hit' };
@@ -459,7 +480,7 @@ const GAMES = {
   floating: { ...bridge(false), name: 'Floating Bridge', min: 4, max: 4, best: 4, blurb: 'Singapore bridge. Bid, then call a secret partner.' },
   contract: { ...bridge(true), name: 'Contract Bridge', min: 4, max: 4, best: 4, blurb: 'Fixed partners, a dummy hand and full scoring.' },
   cheat: { ...cheat, name: 'Cheat', min: 3, max: 8, best: 4, blurb: 'Bluff. Lie about your cards and don\u2019t get caught.' },
-  banluck: { ...banluck, name: 'Ban Luck', min: 2, max: 8, best: 5, blurb: 'New Year blackjack against a banker, for points.' }
+  banluck: { ...banluck, name: 'Ban Luck', min: 2, max: 8, best: 5, blurb: 'New Year blackjack against a banker. Bet your chips.' }
 };
 /* what seat s may see; s = -1 gives the public part only */
 function mask(g, s) {
@@ -469,6 +490,6 @@ function mask(g, s) {
   v.priv = g.priv && s >= 0 ? g.priv[s] || null : null;
   return v;
 }
-const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, BETS, rnd, pick, chance };
+const E = { GAMES, mask, ord, val, combo, beats, plays, worth, points, hcp, contractScore, winner, bidName, cn, rk, su, tv, RN, RW, SN, STR, S2C, CHIPS, MAXBET, pay, rnd, pick, chance };
 if (typeof module !== 'undefined') module.exports = E; else root.Engine = E;
 })(typeof window !== 'undefined' ? window : globalThis);

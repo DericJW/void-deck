@@ -24,6 +24,7 @@ for (const [id, G] of Object.entries(E.GAMES)) for (let n = G.min; n <= G.max; n
     const all = [...g.hands.flat(), ...((g.sec && (g.sec.pile || g.sec.deck)) || [])]; assert.equal(new Set(all).size, all.length, id + ' dup');
     if (id === 'cheat') assert.equal(all.length, 52);
   }
+  for (const chips of [Array(n).fill(200), Array.from({ length: n }, () => 1 + E.rnd(30))]) { const p = E.pay(id, g, chips); assert.equal(p.length, n); assert.equal(p.reduce((a, b) => a + b, 0), 0, id + ' chips'); p.forEach((x, i) => assert(Number.isInteger(x) && chips[i] + x >= 0, id + ' overpaid')); }
   assert.equal(g.over.delta.length, n); if (!['contract', 'floating', 'cheat'].includes(id)) assert.equal(g.over.delta.reduce((a, b) => a + b, 0), 0);
   prev = g.next || {}; st.steps += steps / 150; st.max = Math.max(st.max, steps); st.bytes = Math.max(st.bytes, size); if (id === 'floating' || id === 'contract') { const t = g.over.title.replace(/.*(made|broken|down|wash).*/, '$1'); st.tags[t] = (st.tags[t] || 0) + 1; }
 }
@@ -50,4 +51,11 @@ for (let r = 0; r < 200; r++) { const G = E.GAMES.asshole, n = 3 + r % 6, q = [.
   [[q[0], q[n - 1], 2], ...(n > 3 ? [[q[1], q[n - 2], 1]] : [])].forEach(([hi, lo, k]) => { assert.equal(p[hi].got.length, k); assert.deepEqual(p[hi].got, p[lo].lost); assert.deepEqual(p[hi].lost, p[lo].got);
     const was = s => [...g.hands[s].filter(c => !p[s].got.includes(c)), ...p[s].lost].sort(o); assert.deepEqual(was(lo).slice(-k), p[lo].lost); assert.deepEqual(was(hi).slice(0, k), p[hi].lost); });
   if (n === 5) assert.equal(p[q[2]], null); }
+// Chips: who pays whom
+{ const P = (id, delta, chips, x) => E.pay(id, { n: delta.length, over: { delta }, ...x }, chips || delta.map(() => 200)), B = (res, chips) => P('banluck', res, chips, { bank: 0, res });
+  assert.deepEqual(P('taiti', [-13, 20, -7]), [-13, 20, -7]); assert.deepEqual(P('asshole', [2, 1, 0, -1, -2]), [10, 5, 0, -5, -10]); assert.deepEqual(P('cheat', [0, 1, 0, 0]), [-10, 30, -10, -10]);
+  assert.deepEqual(P('contract', [420, 0, 420, 0]), [42, -42, 42, -42]); assert.deepEqual(P('floating', [4, 4, 0, 0]), [8, 8, -8, -8]); assert.deepEqual(P('floating', [4, 0, 0, 0]), [24, -8, -8, -8]); assert.deepEqual(P('floating', [0, 4, 4, 4]), [-24, 8, 8, 8]); assert.deepEqual(P('floating', [0, 0, 0, 0]), [0, 0, 0, 0]);
+  assert.deepEqual(P('taiti', [-13, 20, -7], [5, 0, 200]), [-5, 12, -7]); assert.deepEqual(B([null, 50, -20, 0])  , [-30, 50, -20, 0]); assert.deepEqual(B([null, 100, 50, -20], [10, 9, 9, 20]), [-10, 20, 10, -20]); assert.deepEqual(B([null, -150], [200, 40]), [40, -40]); }
+// Ban Luck bets: whole chips, up to the limit or what you have
+{ const G = E.GAMES.banluck, g = G.start(3, {}, null, [200, 200, 12]), ok = (s, v) => !G.check(g, s, { t: 'bet', v }); assert(ok(1, 1) && ok(1, 37) && ok(1, 50) && !ok(1, 51) && !ok(1, 0) && !ok(1, 2.5) && !ok(1, '5')); assert(ok(2, 12) && !ok(2, 13)); assert(!ok(0, 5)); G.act(g, 1, { t: 'bet', v: 37 }); assert.equal(g.hands[1].length, 0); G.act(g, 2, { t: 'bet', v: 12 }); assert.equal(g.hands[1].length, 2); }
 console.log('ok');
